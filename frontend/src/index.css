@@ -1,0 +1,85 @@
+@import "tailwindcss";
+
+@theme {
+  --color-deep-chocolate: #301A0D;
+  --color-champagne-beige: #CDB295;
+  --color-warm-ivory: #F7F1E8;
+  --color-soft-sand: #E7D8C6;
+  --color-muted-mocha: #76513A;
+  --color-warm-charcoal: #29221D;
+
+  --font-display: "Playfair Display", "Cormorant Garamond", Georgia, serif;
+  --font-editorial: "Cormorant Garamond", "Playfair Display", Georgia, serif;
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  *, *::before, *::after { box-sizing: border-box; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--color-warm-ivory);
+    color: var(--color-warm-charcoal);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    color: var(--color-deep-chocolate);
+  }
+
+  img { display: block; max-width: 100%; }
+
+  button, input, select, textarea {
+    font-family: inherit;
+  }
+
+  ::selection {
+    background-color: #CDB295;
+    color: #301A0D;
+  }
+}
+
+@layer utilities {
+  .font-display { font-family: var(--font-display); }
+  .font-editorial { font-family: var(--font-editorial); }
+  .font-sans { font-family: var(--font-sans); }
+
+  /* Smooth line-clamp */
+  .line-clamp-1 { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; }
+  .line-clamp-2 { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .line-clamp-3 { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+
+  /* Scrollbar */
+  .scrollbar-hide::-webkit-scrollbar { display: none; }
+  .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+
+  /* Fade-in animation */
+  .animate-fade-in { animation: fadeIn 0.5s ease-in-out forwards; }
+  .animate-slide-up { animation: slideUp 0.5s ease-out forwards; }
+
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+  }
+
+  @keyframes slideUp {
+    from { opacity: 0; transform: translateY(20px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  /* Loading shimmer */
+  .shimmer {
+    background: linear-gradient(90deg, #E7D8C6 25%, #F7F1E8 50%, #E7D8C6 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.5s infinite;
+  }
+
+  @keyframes shimmer {
+    0%   { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+  }
+}
