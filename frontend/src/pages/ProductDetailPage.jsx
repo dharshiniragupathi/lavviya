@@ -1,9 +1,9 @@
 import { ChevronLeft, ChevronRight, Minus, Plus, Shield, Truck, X } from 'lucide-react';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ProductCard } from '../components/ProductCard';
 import { ProductGridSkeleton } from '../components/Skeletons';
-import { Btn, ErrorMessage } from '../components/ui';
+import { Btn, ErrorMessage, SafeImage } from '../components/ui';
 import { useCart } from '../context/CartContext';
 import { useProduct } from '../hooks/useProduct';
 import { useProducts } from '../hooks/useProducts';
@@ -62,6 +62,14 @@ const ProductDetailPage = () => {
   const [quantity, setQuantity] = useState(1);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [showSizeGuide, setShowSizeGuide] = useState(false);
+
+  useEffect(() => {
+    setSelectedSize(null);
+    setSelectedColour(null);
+    setQuantity(1);
+    setActiveImageIndex(0);
+    setShowSizeGuide(false);
+  }, [slug]);
 
   const selectedVariant = useMemo(() => {
     if (!product?.variants || !selectedSize || !selectedColour) return null;
@@ -168,7 +176,7 @@ const ProductDetailPage = () => {
                       activeImageIndex === i ? 'border-deep-chocolate' : 'border-transparent'
                     }`}
                   >
-                    <img
+                    <SafeImage
                       src={img.thumbnailUrl || img.url}
                       alt={img.alt || product.name}
                       className="w-full h-full object-cover"
@@ -181,7 +189,7 @@ const ProductDetailPage = () => {
             {/* Main image */}
             <div className="relative flex-1 aspect-[3/4] rounded-2xl overflow-hidden bg-soft-sand/40">
               {images[activeImageIndex]?.url ? (
-                <img
+                <SafeImage
                   src={images[activeImageIndex].previewUrl || images[activeImageIndex].url}
                   alt={images[activeImageIndex].alt || product.name}
                   className="w-full h-full object-cover"
@@ -349,7 +357,11 @@ const ProductDetailPage = () => {
                   </button>
                   <span className="w-8 text-center text-sm font-medium text-deep-chocolate">{quantity}</span>
                   <button
-                    onClick={() => setQuantity(q => Math.min(10, q + 1))}
+                    onClick={() =>
+                      setQuantity((q) =>
+                        Math.min(Math.min(10, selectedVariant?.stockQuantity || 10), q + 1)
+                      )
+                    }
                     className="w-10 h-10 flex items-center justify-center text-muted-mocha hover:text-deep-chocolate"
                   >
                     <Plus size={14} />

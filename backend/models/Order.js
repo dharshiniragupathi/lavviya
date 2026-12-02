@@ -75,8 +75,12 @@ const orderSchema = new mongoose.Schema(
     customer: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
-      required: true,
+      default: null,
       index: true,
+    },
+    isGuestOrder: {
+      type: Boolean,
+      default: false,
     },
     customerSnapshot: {
       name: { type: String, required: true, trim: true },
@@ -142,6 +146,26 @@ const orderSchema = new mongoose.Schema(
       default: 'placed',
       index: true,
     },
+    deliveryInstructions: {
+      type: String,
+      trim: true,
+      maxlength: 500,
+      default: '',
+    },
+    idempotencyKey: {
+      type: String,
+      trim: true,
+      default: undefined,
+    },
+    reservationExpiresAt: {
+      type: Date,
+      default: null,
+    },
+    reservationStatus: {
+      type: String,
+      enum: ['none', 'active', 'committed', 'released', 'expired'],
+      default: 'none',
+    },
     notes: {
       type: String,
       trim: true,
@@ -155,6 +179,7 @@ const orderSchema = new mongoose.Schema(
 );
 
 orderSchema.index({ createdAt: -1 });
+orderSchema.index({ idempotencyKey: 1 }, { unique: true, sparse: true });
 
 const Order = mongoose.model('Order', orderSchema);
 

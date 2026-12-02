@@ -26,7 +26,7 @@ export const SIGNATURE_CATEGORIES = [
     title: 'Co-ord Sets',
     subtitle: 'Tailored modern pairings',
     description: 'Structured yet fluid two-piece ensembles designed for warm afternoons, travel, and intimate gatherings.',
-    image: 'https://images.unsplash.com/photo-1594938298603-c8148c4b4467?w=800&q=80',
+    image: 'https://images.unsplash.com/photo-1485968579580-b6d095142e6e?w=800&q=80',
   },
   {
     id: 'maxi-dresses',

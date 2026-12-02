@@ -1,4 +1,6 @@
+import { Link } from 'react-router-dom';
 import { WHY_LAAVIYA } from '../../utils/constants';
+import { SafeImage } from '../ui';
 
 export const BrandStory = () => (
   <>
@@ -21,16 +23,16 @@ export const BrandStory = () => (
               We work with weavers and artisans across India to bring you silhouettes that
               feel as considered as they look. Earth tones. Breathable fabrics. Quiet details.
             </p>
-            <a
-              href="/about"
+            <Link
+              to="/about"
               className="inline-flex mt-8 text-xs uppercase tracking-[0.24em] text-champagne-beige border-b border-champagne-beige/40 pb-0.5 hover:border-champagne-beige transition-colors"
             >
               Read Our Full Story →
-            </a>
+            </Link>
           </div>
 
           <div className="relative">
-            <img
+            <SafeImage
               src="https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=800&q=80"
               alt="LAAVIYA Atelier"
               className="rounded-2xl w-full object-cover aspect-[4/5]"

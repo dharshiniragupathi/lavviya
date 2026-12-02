@@ -2,11 +2,14 @@ import {
   addProductImages,
   createProduct,
   deleteOrDeactivateProduct,
+  getProductById,
   getProductBySlug,
   listProducts,
   removeProductImage,
+  reorderProductImages,
   replaceProductImage,
   updateProduct,
+  updateProductStock,
 } from '../services/productService.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 
@@ -43,15 +46,62 @@ export const createAdminProduct = asyncHandler(async (req, res) => {
   });
 });
 
+export const getAdminProductById = asyncHandler(async (req, res) => {
+  const product = await getProductById(req.params.id);
+
+  res.status(200).json({
+    success: true,
+    data: {
+      product,
+    },
+  });
+});
+
 export const updateAdminProduct = asyncHandler(async (req, res) => {
   const product = await updateProduct(
     req.params.id,
     req.validatedBody,
-    req.files
+    req.files,
+    req.user
   );
   res.status(200).json({
     success: true,
     message: 'Product updated successfully',
+    data: {
+      product,
+    },
+  });
+});
+
+export const updateAdminProductStock = asyncHandler(async (req, res) => {
+  const { updates, reason } = req.body || {};
+  const product = await updateProductStock(
+    req.params.id,
+    updates,
+    reason,
+    req.user
+  );
+
+  res.status(200).json({
+    success: true,
+    message: 'Product stock updated successfully',
+    data: {
+      product,
+    },
+  });
+});
+
+export const reorderAdminProductImages = asyncHandler(async (req, res) => {
+  const { orderedPublicIds, primaryPublicId } = req.body || {};
+  const product = await reorderProductImages(
+    req.params.id,
+    orderedPublicIds,
+    primaryPublicId
+  );
+
+  res.status(200).json({
+    success: true,
+    message: 'Product images reordered successfully',
     data: {
       product,
     },

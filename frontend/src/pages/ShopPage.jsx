@@ -58,19 +58,25 @@ const ShopPage = () => {
   const products = data?.products || [];
   const pagination = data?.pagination || {};
 
-  const setParam = useCallback((key, value) => {
+  const setParams = useCallback((updates) => {
     setSearchParams(prev => {
       const next = new URLSearchParams(prev);
-      if (value) next.set(key, value);
-      else next.delete(key);
+      Object.entries(updates).forEach(([key, value]) => {
+        if (value) next.set(key, value);
+        else next.delete(key);
+      });
       next.set('page', '1');
       return next;
     });
   }, [setSearchParams]);
 
+  const setParam = useCallback((key, value) => {
+    setParams({ [key]: value });
+  }, [setParams]);
+
   const clearAll = () => setSearchParams({ sort: 'newest' });
 
-  const hasActiveFilters = !!(params.category || params.minPrice || params.maxPrice || params.size || params.search || params.inStock);
+  const hasActiveFilters = !!(params.category || params.minPrice || params.maxPrice || params.size || params.search || params.inStock || params.featured || params.newArrival);
 
   const FiltersPanel = () => (
     <div>
@@ -111,8 +117,10 @@ const ShopPage = () => {
               <button
                 key={range.label}
                 onClick={() => {
-                  setParam('minPrice', range.min);
-                  setParam('maxPrice', range.max);
+                  setParams({
+                    minPrice: active ? '' : range.min,
+                    maxPrice: active ? '' : range.max,
+                  });
                 }}
                 className={`block text-sm w-full text-left py-1 ${active ? 'text-deep-chocolate font-medium' : 'text-muted-mocha hover:text-deep-chocolate'}`}
               >

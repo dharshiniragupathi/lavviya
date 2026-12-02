@@ -48,13 +48,15 @@ export const validateProductInput = (isUpdate = false) => (req, _res, next) => {
     if (!body.sku || String(body.sku).trim().length < 2) {
       errors.push({ field: 'sku', message: 'Unique product SKU is required' });
     }
-    if (body.sellingPrice === undefined || Number(body.sellingPrice) < 0) {
+    const rawSelling = Number(body.sellingPrice);
+    if (body.sellingPrice === undefined || !Number.isFinite(rawSelling) || rawSelling < 0) {
       errors.push({
         field: 'sellingPrice',
         message: 'Valid selling price is required',
       });
     }
-    if (body.originalPrice === undefined || Number(body.originalPrice) < 0) {
+    const rawOriginal = Number(body.originalPrice);
+    if (body.originalPrice === undefined || !Number.isFinite(rawOriginal) || rawOriginal < 0) {
       errors.push({
         field: 'originalPrice',
         message: 'Valid original price is required',
@@ -72,9 +74,18 @@ export const validateProductInput = (isUpdate = false) => (req, _res, next) => {
   const originalPrice =
     body.originalPrice !== undefined ? Number(body.originalPrice) : undefined;
 
+  if (sellingPrice !== undefined && (!Number.isFinite(sellingPrice) || sellingPrice < 0)) {
+    errors.push({ field: 'sellingPrice', message: 'Selling price must be a non-negative number' });
+  }
+  if (originalPrice !== undefined && (!Number.isFinite(originalPrice) || originalPrice < 0)) {
+    errors.push({ field: 'originalPrice', message: 'Original price must be a non-negative number' });
+  }
+
   if (
     sellingPrice !== undefined &&
     originalPrice !== undefined &&
+    Number.isFinite(sellingPrice) &&
+    Number.isFinite(originalPrice) &&
     originalPrice < sellingPrice
   ) {
     errors.push({
@@ -91,6 +102,16 @@ export const validateProductInput = (isUpdate = false) => (req, _res, next) => {
     });
   } else if (variants !== undefined && !Array.isArray(variants)) {
     errors.push({ field: 'variants', message: 'variants must be an array' });
+  } else if (Array.isArray(variants)) {
+    variants.forEach((variant, index) => {
+      const qty = Number(variant?.stockQuantity ?? 0);
+      if (!Number.isFinite(qty) || qty < 0) {
+        errors.push({
+          field: `variants[${index}].stockQuantity`,
+          message: 'Variant stock quantity cannot be negative',
+        });
+      }
+    });
   }
 
   const images = parseMaybeJson(body.images, 'images');

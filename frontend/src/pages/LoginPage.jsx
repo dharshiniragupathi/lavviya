@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Btn, ErrorMessage } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { BRAND_NAME } from '../utils/constants';
@@ -7,6 +7,7 @@ import { BRAND_NAME } from '../utils/constants';
 const LoginPage = () => {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [form, setForm] = useState({ email: '', password: '' });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -17,7 +18,7 @@ const LoginPage = () => {
     setError('');
     try {
       await login(form.email, form.password);
-      navigate('/account');
+      navigate(location.state?.from || '/account');
     } catch (err) {
       setError(err.message);
     } finally {

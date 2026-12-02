@@ -9,6 +9,12 @@ const READY_STATE_LABELS = {
   3: 'disconnecting',
 };
 
+let memoryServer = null;
+let usingInMemoryDb = false;
+
+const isPlaceholderMongoUri = (uri = '') =>
+  !uri || /<username>|<password>|<cluster-host>|your_/i.test(uri);
+
 const ensureSrvDnsFallback = () => {
   const servers = dns.getServers();
   const onlyLoopback =
@@ -21,11 +27,31 @@ const ensureSrvDnsFallback = () => {
 };
 
 /**
- * Connects Mongoose to MongoDB Atlas using configured environment variables.
+ * Connects Mongoose to MongoDB Atlas, or to an in-memory MongoDB in development
+ * when MONGODB_URI is still an unconfigured placeholder.
  */
 export const connectDatabase = async () => {
-  ensureSrvDnsFallback();
   mongoose.set('strictQuery', true);
+  mongoose.set('bufferCommands', false);
+
+  const shouldUseInMemory =
+    env.nodeEnv !== 'production' &&
+    (process.env.USE_IN_MEMORY_DB === 'true' || isPlaceholderMongoUri(env.mongoUri));
+
+  if (shouldUseInMemory) {
+    const { MongoMemoryServer } = await import('mongodb-memory-server');
+    if (!memoryServer) {
+      memoryServer = await MongoMemoryServer.create();
+    }
+    usingInMemoryDb = true;
+
+    return mongoose.connect(memoryServer.getUri(), {
+      dbName: env.mongoDbName,
+    });
+  }
+
+  usingInMemoryDb = false;
+  ensureSrvDnsFallback();
 
   const connection = await mongoose.connect(env.mongoUri, {
     dbName: env.mongoDbName,
@@ -33,6 +59,23 @@ export const connectDatabase = async () => {
   });
 
   return connection;
+};
+
+/**
+ * Returns true when the active connection is backed by mongodb-memory-server.
+ */
+export const isUsingInMemoryDatabase = () => usingInMemoryDb;
+
+/**
+ * Closes Mongoose and stops the in-memory MongoDB instance if running.
+ */
+export const disconnectDatabase = async () => {
+  await mongoose.connection.close().catch(() => null);
+  if (memoryServer) {
+    await memoryServer.stop().catch(() => null);
+    memoryServer = null;
+  }
+  usingInMemoryDb = false;
 };
 
 /**
@@ -46,5 +89,6 @@ export const getDatabaseStatus = () => {
     readyState,
     database: mongoose.connection.name || env.mongoDbName,
     host: mongoose.connection.host || null,
+    inMemory: usingInMemoryDb,
   };
 };

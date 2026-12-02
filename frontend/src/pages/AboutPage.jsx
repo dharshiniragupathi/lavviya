@@ -1,3 +1,4 @@
+import { SafeImage } from '../components/ui';
 import { WHY_LAAVIYA } from '../utils/constants';
 
 const AboutPage = () => (
@@ -5,7 +6,7 @@ const AboutPage = () => (
     {/* Hero */}
     <section className="relative py-28 overflow-hidden bg-deep-chocolate">
       <div className="absolute inset-0">
-        <img
+        <SafeImage
           src="https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=1200&q=80"
           alt=""
           className="w-full h-full object-cover opacity-25"
@@ -41,7 +42,7 @@ const AboutPage = () => (
             </p>
           </div>
           <div className="relative">
-            <img
+            <SafeImage
               src="https://images.unsplash.com/photo-1610030469983-98e550d6193c?w=700&q=80"
               alt="LAAVIYA Artisan"
               className="rounded-2xl w-full object-cover aspect-[4/5]"

@@ -38,9 +38,26 @@ export const AuthProvider = ({ children }) => {
     toast.success('Logged out successfully');
   }, []);
 
+  const refreshUser = useCallback(async () => {
+    const token = localStorage.getItem('laaviya_token');
+    if (!token) return null;
+    const res = await getMe();
+    setUser(res.data.user);
+    return res.data.user;
+  }, []);
+
   const value = useMemo(
-    () => ({ user, loading, login, register, logout, isAdmin: user?.role === 'admin' }),
-    [user, loading, login, register, logout]
+    () => ({
+      user,
+      loading,
+      login,
+      register,
+      logout,
+      setUser,
+      refreshUser,
+      isAdmin: user?.role === 'admin',
+    }),
+    [user, loading, login, register, logout, refreshUser]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

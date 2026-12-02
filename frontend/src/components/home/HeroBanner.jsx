@@ -1,10 +1,11 @@
 import { Link } from 'react-router-dom';
+import { SafeImage } from '../ui';
 
 export const HeroBanner = () => (
   <section className="relative min-h-[85vh] flex items-center overflow-hidden bg-deep-chocolate">
     {/* Background image with overlay */}
     <div className="absolute inset-0">
-      <img
+      <SafeImage
         src="https://images.unsplash.com/photo-1583391733956-3750e0ff4e8b?w=1600&q=80"
         alt=""
         className="w-full h-full object-cover opacity-40"

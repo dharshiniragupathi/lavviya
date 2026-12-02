@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import toast from 'react-hot-toast';
 import { Link } from 'react-router-dom';
 import { BRAND_NAME, CONTACT_INFO, NAV_LINKS } from '../utils/constants';
 
@@ -7,25 +9,38 @@ const POLICY_LINKS = [
   { label: 'Returns & Exchanges', path: '/returns' },
 ];
 
-export const Footer = () => (
-  <footer className="bg-deep-chocolate text-warm-ivory">
-    <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-      {/* Newsletter strip */}
-      <div className="border-b border-warm-ivory/10 py-10">
-        <div className="max-w-xl mx-auto text-center">
-          <p className="text-xs uppercase tracking-widest text-champagne-beige mb-2">Stay in the circle</p>
-          <h3 className="font-display text-2xl mb-4 text-warm-ivory">
-            Artisanal finds, slow fashion stories.
-          </h3>
-          <form
-            onSubmit={e => e.preventDefault()}
-            className="flex gap-2 max-w-sm mx-auto"
-          >
-            <input
-              type="email"
-              placeholder="Your email address"
-              className="flex-1 bg-warm-ivory/10 border border-warm-ivory/20 rounded-full px-4 py-2 text-sm text-warm-ivory placeholder-warm-ivory/50 outline-none focus:border-champagne-beige"
-            />
+export const Footer = () => {
+  const [email, setEmail] = useState('');
+
+  const handleSubscribe = (e) => {
+    e.preventDefault();
+    if (!email.trim()) return;
+    toast.success('Thank you for joining the LAAVIYA circle');
+    setEmail('');
+  };
+
+  return (
+    <footer className="bg-deep-chocolate text-warm-ivory">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        {/* Newsletter strip */}
+        <div className="border-b border-warm-ivory/10 py-10">
+          <div className="max-w-xl mx-auto text-center">
+            <p className="text-xs uppercase tracking-widest text-champagne-beige mb-2">Stay in the circle</p>
+            <h3 className="font-display text-2xl mb-4 text-warm-ivory">
+              Artisanal finds, slow fashion stories.
+            </h3>
+            <form
+              onSubmit={handleSubscribe}
+              className="flex gap-2 max-w-sm mx-auto"
+            >
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="Your email address"
+                className="flex-1 bg-warm-ivory/10 border border-warm-ivory/20 rounded-full px-4 py-2 text-sm text-warm-ivory placeholder-warm-ivory/50 outline-none focus:border-champagne-beige"
+              />
             <button
               type="submit"
               className="bg-champagne-beige text-deep-chocolate px-5 py-2 rounded-full text-xs font-medium uppercase tracking-widest hover:bg-warm-ivory transition-colors"
@@ -73,6 +88,11 @@ export const Footer = () => (
                 Contact Us
               </Link>
             </li>
+            <li>
+              <Link to="/admin/login" className="text-xs text-warm-ivory/70 hover:text-champagne-beige transition-colors">
+                Admin Portal
+              </Link>
+            </li>
           </ul>
         </div>
 
@@ -101,4 +121,5 @@ export const Footer = () => (
       </div>
     </div>
   </footer>
-);
+  );
+};

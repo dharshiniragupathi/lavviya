@@ -1,6 +1,55 @@
-import cloudinary from '../config/cloudinary.js';
+import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import cloudinary, { getCloudinaryStatus } from '../config/cloudinary.js';
 import env from '../config/env.js';
 import { ApiError } from '../utils/ApiError.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const LOCAL_DEV_UPLOADS_DIR = path.resolve(__dirname, '../uploads/dev');
+const LOCAL_PUBLIC_ID_PREFIX = 'local/dev/';
+
+const shouldUseLocalDevStorage = () =>
+  env.nodeEnv !== 'production' && !getCloudinaryStatus().configured;
+
+const saveLocalDevImage = async (buffer, options = {}) => {
+  const subfolder = String(options.folder || 'products')
+    .split('/')
+    .pop()
+    .replace(/[^a-z0-9_-]/gi, '') || 'products';
+  const targetDir = path.join(LOCAL_DEV_UPLOADS_DIR, subfolder);
+  await fs.mkdir(targetDir, { recursive: true });
+
+  const fileName = `${crypto.randomUUID()}.png`;
+  const filePath = path.join(targetDir, fileName);
+  await fs.writeFile(filePath, buffer);
+
+  const publicId = `${LOCAL_PUBLIC_ID_PREFIX}${subfolder}/${fileName}`;
+  const url = `http://localhost:${env.port}/uploads/dev/${subfolder}/${fileName}`;
+
+  return {
+    url,
+    publicId,
+    width: null,
+    height: null,
+    format: 'png',
+    bytes: buffer.length,
+    thumbnailUrl: url,
+    previewUrl: url,
+  };
+};
+
+const deleteLocalDevImage = async (publicId) => {
+  const relative = publicId.slice(LOCAL_PUBLIC_ID_PREFIX.length);
+  const resolved = path.resolve(LOCAL_DEV_UPLOADS_DIR, relative);
+  if (!resolved.startsWith(LOCAL_DEV_UPLOADS_DIR)) {
+    throw new ApiError(400, 'Invalid local asset identifier');
+  }
+  await fs.unlink(resolved).catch(() => null);
+  return { publicId, result: 'ok' };
+};
 
 /**
  * Verifies live Cloudinary API reachability via admin ping.
@@ -36,6 +85,19 @@ export const formatImageWithPreviews = (image) => {
     return plain;
   }
 
+  const isOwnedCloudinaryUrl =
+    getCloudinaryStatus().configured &&
+    (!plain.url || plain.url.includes(`res.cloudinary.com/${env.cloudinary.cloudName}/`));
+
+  if (!isOwnedCloudinaryUrl && plain.url) {
+    return {
+      ...plain,
+      thumbnailUrl: plain.thumbnailUrl || plain.url,
+      previewUrl: plain.previewUrl || plain.url,
+      zoomUrl: plain.zoomUrl || plain.url,
+    };
+  }
+
   return {
     ...plain,
     thumbnailUrl: buildOptimizedImageUrl(plain.publicId, {
@@ -58,8 +120,12 @@ export const formatImageWithPreviews = (image) => {
 /**
  * Uploads a single image buffer to Cloudinary via upload_stream.
  */
-export const uploadBufferToCloudinary = (buffer, options = {}) =>
-  new Promise((resolve, reject) => {
+export const uploadBufferToCloudinary = (buffer, options = {}) => {
+  if (shouldUseLocalDevStorage()) {
+    return saveLocalDevImage(buffer, options);
+  }
+
+  return new Promise((resolve, reject) => {
     const folder = options.folder || getAssetFolder('products');
 
     const stream = cloudinary.uploader.upload_stream(
@@ -104,6 +170,7 @@ export const uploadBufferToCloudinary = (buffer, options = {}) =>
 
     stream.end(buffer);
   });
+};
 
 /**
  * Uploads multiple multer file buffers concurrently to Cloudinary.
@@ -125,6 +192,14 @@ export const uploadMultipleBuffers = async (files = [], subfolder = 'products') 
 export const deleteCloudinaryImage = async (publicId) => {
   if (!publicId) {
     throw new ApiError(400, 'Cloudinary publicId is required');
+  }
+
+  if (publicId.startsWith(LOCAL_PUBLIC_ID_PREFIX)) {
+    return deleteLocalDevImage(publicId);
+  }
+
+  if (shouldUseLocalDevStorage()) {
+    return { publicId, result: 'not found' };
   }
 
   const result = await cloudinary.uploader.destroy(publicId, {

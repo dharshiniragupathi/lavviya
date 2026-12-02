@@ -1,5 +1,12 @@
 import { Router } from 'express';
 import {
+  getAdminDashboard,
+  getAdminInventory,
+  getAdminInventoryHistory,
+  getAdminOrders,
+  patchAdminOrderStatus,
+} from '../controllers/adminController.js';
+import {
   createAdminCategory,
   updateAdminCategory,
 } from '../controllers/categoryController.js';
@@ -12,8 +19,11 @@ import {
   createAdminProduct,
   deleteAdminProduct,
   deleteAdminProductImage,
+  getAdminProductById,
+  reorderAdminProductImages,
   replaceAdminProductImage,
   updateAdminProduct,
+  updateAdminProductStock,
   uploadAdminProductImages,
 } from '../controllers/productController.js';
 import { protect, requireAdmin } from '../middleware/authMiddleware.js';
@@ -27,6 +37,13 @@ import { validateProductInput } from '../validators/productValidator.js';
 const router = Router();
 
 router.use(protect, requireAdmin);
+
+// Admin Dashboard, Inventory & Order Routes
+router.get('/dashboard', getAdminDashboard);
+router.get('/inventory', getAdminInventory);
+router.get('/inventory/history', getAdminInventoryHistory);
+router.get('/orders', getAdminOrders);
+router.patch('/orders/:id/status', patchAdminOrderStatus);
 
 // Admin Category Routes
 router.post(
@@ -43,6 +60,7 @@ router.put(
 );
 
 // Admin Product Routes
+router.get('/products/:id', getAdminProductById);
 router.post(
   '/products',
   uploadMultipleImages,
@@ -55,6 +73,7 @@ router.put(
   validateProductInput(true),
   updateAdminProduct
 );
+router.patch('/products/:id/stock', updateAdminProductStock);
 router.delete('/products/:id', deleteAdminProduct);
 
 // Admin Product Image Management
@@ -63,6 +82,7 @@ router.post(
   uploadMultipleImages,
   uploadAdminProductImages
 );
+router.put('/products/:id/images/reorder', reorderAdminProductImages);
 router.put(
   '/products/:id/images/replace',
   uploadSingleImage,

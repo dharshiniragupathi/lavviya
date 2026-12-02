@@ -15,15 +15,17 @@ export const configureCloudinary = () => {
   return cloudinary;
 };
 
+const isPlaceholderValue = (value = '') =>
+  !value || /^your_|replace_with/i.test(value);
+
 /**
  * Returns non-sensitive Cloudinary configuration status for health reporting.
  */
 export const getCloudinaryStatus = () => {
-  const configured = Boolean(
-    env.cloudinary.cloudName &&
-      env.cloudinary.apiKey &&
-      env.cloudinary.apiSecret
-  );
+  const configured =
+    !isPlaceholderValue(env.cloudinary.cloudName) &&
+    !isPlaceholderValue(env.cloudinary.apiKey) &&
+    !isPlaceholderValue(env.cloudinary.apiSecret);
 
   return {
     configured,

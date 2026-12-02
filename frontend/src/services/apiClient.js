@@ -7,11 +7,14 @@ const apiClient = axios.create({
   headers: { 'Content-Type': 'application/json' },
 });
 
-// Attach JWT from localStorage automatically
+// Attach JWT from localStorage automatically and let browser set multipart boundary for FormData
 apiClient.interceptors.request.use((config) => {
   const token = localStorage.getItem('laaviya_token');
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
+  }
+  if (config.data instanceof FormData) {
+    delete config.headers['Content-Type'];
   }
   return config;
 });

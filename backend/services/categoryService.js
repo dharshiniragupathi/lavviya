@@ -32,18 +32,29 @@ export const listCategories = async ({
   }
 
   const counts = await Product.aggregate([
-    { $match: { isActive: true } },
-    { $group: { _id: '$category', productCount: { $sum: 1 } } },
+    {
+      $group: {
+        _id: '$category',
+        activeCount: {
+          $sum: { $cond: [{ $eq: ['$isActive', true] }, 1, 0] },
+        },
+        totalCount: { $sum: 1 },
+      },
+    },
   ]);
 
   const countMap = new Map(
-    counts.map((entry) => [String(entry._id), entry.productCount])
+    counts.map((entry) => [String(entry._id), entry])
   );
 
-  return categories.map((category) => ({
-    ...decorateCategory(category),
-    productCount: countMap.get(String(category._id)) || 0,
-  }));
+  return categories.map((category) => {
+    const stats = countMap.get(String(category._id));
+    return {
+      ...decorateCategory(category),
+      productCount: stats?.activeCount || 0,
+      ...(includeInactive ? { totalProductCount: stats?.totalCount || 0 } : {}),
+    };
+  });
 };
 
 /**

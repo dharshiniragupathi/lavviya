@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { SafeImage } from './ui';
 
 const formatPrice = (n) =>
   new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(n);
@@ -24,7 +25,7 @@ export const ProductCard = ({ product }) => {
       {/* Image */}
       <div className="relative overflow-hidden rounded-2xl bg-soft-sand/40 aspect-[3/4]">
         {primaryImage?.url ? (
-          <img
+          <SafeImage
             src={primaryImage.thumbnailUrl || primaryImage.url}
             alt={primaryImage.alt || name}
             className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
@@ -38,7 +39,7 @@ export const ProductCard = ({ product }) => {
 
         {/* Hover second image */}
         {secondaryImage?.url && (
-          <img
+          <SafeImage
             src={secondaryImage.thumbnailUrl || secondaryImage.url}
             alt=""
             className="absolute inset-0 w-full h-full object-cover opacity-0 group-hover:opacity-100 transition-opacity duration-500"

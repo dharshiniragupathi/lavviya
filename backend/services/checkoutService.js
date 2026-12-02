@@ -1,0 +1,266 @@
+import crypto from 'node:crypto';
+import Order from '../models/Order.js';
+import StockReservation from '../models/StockReservation.js';
+import User from '../models/User.js';
+import { ApiError } from '../utils/ApiError.js';
+import { validateAddressFields } from './accountService.js';
+import {
+  clearUserCart,
+  getOrCreateUserCart,
+  validateCartItems,
+} from './cartService.js';
+import { validateAndComputeCoupon } from './couponService.js';
+import {
+  RESERVATION_TTL_MS,
+  releaseExpiredReservations,
+  releaseOrderReservations,
+} from './reservationService.js';
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const generateOrderNumber = () => {
+  const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  const randPart = crypto.randomBytes(3).toString('hex').toUpperCase();
+  return `LAA-${datePart}-${randPart}`;
+};
+
+/**
+ * Validates products, variants, available stock, prices, address, and coupon on the backend,
+ * creates a pending Order with product snapshots, and reserves stock safely without permanent deduction.
+ */
+export const prepareCheckoutOrder = async ({ user = null, body = {} }) => {
+  await releaseExpiredReservations();
+
+  const idempotencyKey = body.idempotencyKey
+    ? String(body.idempotencyKey).trim()
+    : null;
+
+  if (idempotencyKey) {
+    const existingOrder = await Order.findOne({
+      idempotencyKey,
+      reservationStatus: { $ne: 'expired' },
+      orderStatus: { $ne: 'cancelled' },
+    }).lean();
+
+    if (existingOrder) {
+      return { order: existingOrder, isDuplicate: true };
+    }
+  }
+
+  const customerName = String(body.name || user?.name || '').trim();
+  const customerEmail = String(body.email || user?.email || '')
+    .trim()
+    .toLowerCase();
+  const customerPhone = String(body.phone || user?.phone || '').trim();
+
+  if (customerName.length < 2) {
+    throw new ApiError(400, 'Customer name must be at least 2 characters');
+  }
+  if (!EMAIL_REGEX.test(customerEmail)) {
+    throw new ApiError(400, 'Please provide a valid email address');
+  }
+
+  const addressSnapshot = validateAddressFields({
+    recipientName: body.recipientName || customerName,
+    phone: customerPhone,
+    line1: body.line1,
+    line2: body.line2,
+    city: body.city,
+    state: body.state,
+    postalCode: body.postalCode,
+    country: body.country || 'India',
+  });
+
+  let rawItems = Array.isArray(body.items) ? body.items : [];
+  if (rawItems.length === 0 && user) {
+    const userCart = await getOrCreateUserCart(user._id);
+    rawItems = userCart.items.map((i) => ({
+      productId: i.product,
+      variantSku: i.variantSku,
+      quantity: i.quantity,
+    }));
+  }
+
+  if (rawItems.length === 0) {
+    throw new ApiError(400, 'Your cart is empty');
+  }
+
+  const validatedCart = await validateCartItems(rawItems, {
+    userId: user?._id || null,
+    customerEmail,
+  });
+
+  if (validatedCart.items.length === 0) {
+    throw new ApiError(
+      400,
+      validatedCart.warnings[0] || 'No valid items available for checkout'
+    );
+  }
+
+  for (const item of validatedCart.items) {
+    if (!item.inStock || item.availableStock <= 0) {
+      throw new ApiError(
+        409,
+        `${item.name} (${item.size} · ${item.colourName}) is out of stock`
+      );
+    }
+    if (item.requestedQuantity > item.availableStock) {
+      throw new ApiError(
+        409,
+        `Only ${item.availableStock} unit(s) remaining for ${item.name} (${item.size} · ${item.colourName})`
+      );
+    }
+  }
+
+  const couponCode = body.couponCode ? String(body.couponCode).trim() : null;
+  let discount = { code: null, amount: 0 };
+  if (couponCode) {
+    const couponResult = await validateAndComputeCoupon({
+      code: couponCode,
+      items: validatedCart.items,
+      subtotal: validatedCart.subtotal,
+      userId: user?._id || null,
+      customerEmail,
+    });
+    discount = {
+      code: couponResult.coupon.code,
+      amount: couponResult.discountAmount,
+    };
+  }
+
+  const subtotal = validatedCart.subtotal;
+  const shippingAmount = validatedCart.shippingAmount;
+  const totalAmount = Math.max(0, subtotal - discount.amount + shippingAmount);
+  const reservationExpiresAt = new Date(Date.now() + RESERVATION_TTL_MS);
+
+  const orderItems = validatedCart.items.map((item) => ({
+    product: item.productId,
+    productName: item.name,
+    productSlug: item.slug,
+    productSku: '',
+    variantSku: item.variantSku,
+    variantDetails: {
+      size: item.size,
+      colourName: item.colourName,
+      colourHex: item.colourHex,
+    },
+    imageUrl: item.image,
+    quantity: item.quantity,
+    priceAtPurchase: item.unitPrice,
+    originalPriceAtPurchase: item.originalPrice,
+    lineTotal: item.lineTotal,
+  }));
+
+  let order;
+  try {
+    order = await Order.create({
+      orderNumber: generateOrderNumber(),
+      customer: user?._id || null,
+      isGuestOrder: !user,
+      customerSnapshot: {
+        name: customerName,
+        email: customerEmail,
+        phone: addressSnapshot.phone,
+      },
+      deliveryAddressSnapshot: addressSnapshot,
+      deliveryInstructions: body.deliveryInstructions
+        ? String(body.deliveryInstructions).trim()
+        : '',
+      items: orderItems,
+      subtotal,
+      shippingAmount,
+      discount,
+      totalAmount,
+      paymentStatus: 'pending',
+      orderStatus: 'placed',
+      idempotencyKey: idempotencyKey || undefined,
+      reservationExpiresAt,
+      reservationStatus: 'active',
+    });
+  } catch (err) {
+    if (err.code === 11000 && idempotencyKey) {
+      const existing = await Order.findOne({ idempotencyKey }).lean();
+      if (existing) {
+        return { order: existing, isDuplicate: true };
+      }
+    }
+    throw err;
+  }
+
+  try {
+    await StockReservation.insertMany(
+      orderItems.map((item) => ({
+        order: order._id,
+        product: item.product,
+        variantSku: item.variantSku,
+        quantity: item.quantity,
+        status: 'active',
+        expiresAt: reservationExpiresAt,
+      }))
+    );
+  } catch (err) {
+    await Order.deleteOne({ _id: order._id }).catch(() => null);
+    throw err;
+  }
+
+  if (user && body.saveAddress) {
+    const userDoc = await User.findById(user._id);
+    if (userDoc) {
+      const duplicateAddr = userDoc.addresses.some(
+        (addr) =>
+          addr.line1.toLowerCase() === addressSnapshot.line1.toLowerCase() &&
+          addr.postalCode === addressSnapshot.postalCode
+      );
+      if (!duplicateAddr) {
+        userDoc.addresses.push({
+          ...addressSnapshot,
+          isDefault: userDoc.addresses.length === 0,
+        });
+        await userDoc.save().catch(() => null);
+      }
+    }
+  }
+
+  if (user) {
+    await clearUserCart(user._id).catch(() => null);
+  }
+
+  return { order: order.toObject(), isDuplicate: false };
+};
+
+/**
+ * Releases an unpaid order's active inventory reservation if payment is abandoned/cancelled.
+ */
+export const abandonPendingCheckoutOrder = async ({
+  orderId,
+  user = null,
+  email = null,
+}) => {
+  const order = await Order.findById(orderId);
+  if (!order) {
+    throw new ApiError(404, 'Pending order not found');
+  }
+
+  if (order.customer) {
+    if (!user || String(order.customer) !== String(user._id)) {
+      throw new ApiError(403, 'Not authorized to cancel this checkout order');
+    }
+  } else {
+    const normalizedEmail = String(email || '').trim().toLowerCase();
+    if (!normalizedEmail || normalizedEmail !== order.customerSnapshot.email) {
+      throw new ApiError(403, 'Matching guest email is required to cancel checkout');
+    }
+  }
+
+  if (order.paymentStatus === 'paid') {
+    throw new ApiError(400, 'Paid orders cannot be abandoned');
+  }
+
+  await releaseOrderReservations(order._id, 'released');
+  order.reservationStatus = 'released';
+  order.orderStatus = 'cancelled';
+  await order.save();
+
+  return order.toObject();
+};
+

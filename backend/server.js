@@ -1,20 +1,45 @@
-import mongoose from 'mongoose';
 import app from './app.js';
 import env from './config/env.js';
-import { connectDatabase } from './config/db.js';
+import {
+  connectDatabase,
+  disconnectDatabase,
+  isUsingInMemoryDatabase,
+} from './config/db.js';
+import {
+  seedDemoDataIfEmpty,
+  seedDevAdminAndOrdersIfEmpty,
+} from './services/demoSeedService.js';
 
 let server;
 
 const startServer = async () => {
   try {
     const dbConnection = await connectDatabase();
-    console.log(
-      `[LAAVIYA] MongoDB connected: ${dbConnection.connection.host}/${dbConnection.connection.name}`
-    );
+    if (isUsingInMemoryDatabase()) {
+      console.warn(
+        '[LAAVIYA] MONGODB_URI is not configured; using in-memory MongoDB for development.'
+      );
+      const seeded = await seedDemoDataIfEmpty();
+      if (seeded) {
+        console.log(
+          '[LAAVIYA] [DEMO DATA] Seeded initial in-memory categories, products, and coupon.'
+        );
+      }
+      const devAdmin = await seedDevAdminAndOrdersIfEmpty();
+      if (devAdmin) {
+        console.log(
+          `[LAAVIYA] [DEV ADMIN] Login ready at /admin/login (${devAdmin.adminEmail})`
+        );
+      }
+    } else {
+      console.log(
+        `[LAAVIYA] MongoDB connected: ${dbConnection.connection.host}/${dbConnection.connection.name}`
+      );
+    }
   } catch (error) {
     console.error('[LAAVIYA] MongoDB initial connection failed:', error.message);
     console.warn(
-      '[LAAVIYA] Starting Express server in degraded mode until MongoDB Atlas is reachable.'
+      '[LAAVIYA] Starting Express server in degraded mode until MongoDB is reachable.'
     );
   }
 
@@ -29,11 +54,11 @@ const shutdown = async (signal) => {
   console.log(`[LAAVIYA] ${signal} received. Shutting down gracefully...`);
   if (server) {
     server.close(async () => {
-      await mongoose.connection.close();
+      await disconnectDatabase();
       process.exit(0);
     });
   } else {
-    await mongoose.connection.close();
+    await disconnectDatabase();
     process.exit(0);
   }
 };

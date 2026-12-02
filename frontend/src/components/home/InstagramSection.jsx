@@ -1,8 +1,9 @@
 import { CONTACT_INFO } from '../../utils/constants';
+import { SafeImage } from '../ui';
 
 const IG_IMAGES = [
   'https://images.unsplash.com/photo-1515372039744-b8f02a3ae446?w=400&q=80',
-  'https://images.unsplash.com/photo-1594938298603-c8148c4b4467?w=400&q=80',
+  'https://images.unsplash.com/photo-1485968579580-b6d095142e6e?w=400&q=80',
   'https://images.unsplash.com/photo-1583391733956-3750e0ff4e8b?w=400&q=80',
   'https://images.unsplash.com/photo-1610030469983-98e550d6193c?w=400&q=80',
   'https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=400&q=80',
@@ -34,7 +35,7 @@ export const InstagramSection = () => (
             rel="noopener noreferrer"
             className="group relative overflow-hidden rounded-xl aspect-square block"
           >
-            <img
+            <SafeImage
               src={src}
               alt={`Instagram post ${i + 1}`}
               className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"

@@ -1,6 +1,5 @@
-import mongoose from 'mongoose';
 import env from '../config/env.js';
-import { connectDatabase } from '../config/db.js';
+import { connectDatabase, disconnectDatabase } from '../config/db.js';
 import User from '../models/User.js';
 import { hashPassword } from '../services/authService.js';
 
@@ -52,5 +51,5 @@ seedAdmin()
     process.exitCode = 1;
   })
   .finally(async () => {
-    await mongoose.connection.close().catch(() => null);
+    await disconnectDatabase();
   });

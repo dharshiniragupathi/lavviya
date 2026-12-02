@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import Category from '../models/Category.js';
+import InventoryLog from '../models/InventoryLog.js';
 import Product from '../models/Product.js';
 import { ApiError } from '../utils/ApiError.js';
 import {
@@ -9,6 +10,9 @@ import {
   replaceCloudinaryImage,
   uploadMultipleBuffers,
 } from './cloudinaryService.js';
+
+const escapeRegex = (value) =>
+  String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const SORT_OPTIONS = {
   newest: { createdAt: -1 },
@@ -77,6 +81,15 @@ export const listProducts = async (query = {}, isAdmin = false) => {
     filter.totalStock = { $gt: 0 };
   }
 
+  const lowStockThreshold = Math.max(1, Number(query.threshold) || 5);
+  if (query.stockStatus === 'out') {
+    filter.totalStock = 0;
+  } else if (query.stockStatus === 'low') {
+    filter.totalStock = { $gt: 0, $lte: lowStockThreshold };
+  } else if (query.stockStatus === 'in') {
+    filter.totalStock = { $gt: lowStockThreshold };
+  }
+
   if (query.size) {
     const sizes = String(query.size)
       .split(',')
@@ -90,28 +103,34 @@ export const listProducts = async (query = {}, isAdmin = false) => {
   if (query.colour) {
     const colours = String(query.colour)
       .split(',')
-      .map((c) => new RegExp(`^${c.trim()}$`, 'i'));
+      .map((c) => c.trim())
+      .filter(Boolean)
+      .map((c) => new RegExp(`^${escapeRegex(c)}$`, 'i'));
     if (colours.length > 0) {
       filter['colours.name'] = { $in: colours };
     }
   }
 
-  if (query.minPrice !== undefined || query.maxPrice !== undefined) {
-    filter.sellingPrice = {};
-    if (query.minPrice !== undefined && query.minPrice !== '') {
-      filter.sellingPrice.$gte = Number(query.minPrice);
+  const priceFilter = {};
+  if (query.minPrice !== undefined && query.minPrice !== '') {
+    const min = Number(query.minPrice);
+    if (Number.isFinite(min)) {
+      priceFilter.$gte = min;
     }
-    if (query.maxPrice !== undefined && query.maxPrice !== '') {
-      filter.sellingPrice.$lte = Number(query.maxPrice);
+  }
+  if (query.maxPrice !== undefined && query.maxPrice !== '') {
+    const max = Number(query.maxPrice);
+    if (Number.isFinite(max)) {
+      priceFilter.$lte = max;
     }
+  }
+  if (Object.keys(priceFilter).length > 0) {
+    filter.sellingPrice = priceFilter;
   }
 
   const searchTerm = (query.search || query.q || '').trim();
   if (searchTerm) {
-    const regex = new RegExp(
-      searchTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
-      'i'
-    );
+    const regex = new RegExp(escapeRegex(searchTerm), 'i');
     filter.$or = [
       { name: regex },
       { description: regex },
@@ -157,6 +176,18 @@ export const getProductBySlug = async (slug, isAdmin = false) => {
   }
 
   const product = await Product.findOne(filter)
+    .populate('category', 'name slug attributeSchema')
+    .lean();
+
+  if (!product) {
+    throw new ApiError(404, 'Product not found');
+  }
+
+  return decorateProduct(product);
+};
+
+export const getProductById = async (productId) => {
+  const product = await Product.findById(productId)
     .populate('category', 'name slug attributeSchema')
     .lean();
 
@@ -213,7 +244,7 @@ export const createProduct = async (payload, files = []) => {
 /**
  * Updates an existing product by ID and optionally appends newly uploaded images.
  */
-export const updateProduct = async (productId, payload, files = []) => {
+export const updateProduct = async (productId, payload, files = [], actor = null) => {
   const product = await Product.findById(productId);
   if (!product) {
     throw new ApiError(404, 'Product not found');
@@ -225,6 +256,16 @@ export const updateProduct = async (productId, payload, files = []) => {
       throw new ApiError(404, 'Selected category does not exist');
     }
   }
+
+  const previousVariantsBySku = new Map(
+    (product.variants || []).map((v) => [
+      String(v.sku || '').toUpperCase(),
+      Number(v.stockQuantity || 0),
+    ])
+  );
+  const previousPublicIds = (product.images || [])
+    .map((img) => img.publicId)
+    .filter(Boolean);
 
   let uploadedImages = [];
   if (Array.isArray(files) && files.length > 0) {
@@ -256,8 +297,24 @@ export const updateProduct = async (productId, payload, files = []) => {
     }
   }
 
+  let removedPublicIds = [];
   if (payload.images !== undefined) {
-    product.images = payload.images;
+    const normalizedImages = payload.images.map((img, index) => ({
+      ...img,
+      sortOrder: index,
+    }));
+    if (
+      normalizedImages.length > 0 &&
+      !normalizedImages.some((img) => img.isPrimary)
+    ) {
+      normalizedImages[0].isPrimary = true;
+    }
+    product.images = normalizedImages;
+
+    const keptSet = new Set(
+      normalizedImages.map((img) => img.publicId).filter(Boolean)
+    );
+    removedPublicIds = previousPublicIds.filter((id) => !keptSet.has(id));
   }
 
   if (uploadedImages.length > 0) {
@@ -275,6 +332,41 @@ export const updateProduct = async (productId, payload, files = []) => {
 
   try {
     await product.save();
+
+    if (removedPublicIds.length > 0) {
+      await deleteCloudinaryImages(removedPublicIds).catch(() => null);
+    }
+
+    if (payload.variants !== undefined) {
+      const logEntries = [];
+      for (const variant of product.variants || []) {
+        const skuKey = String(variant.sku || '').toUpperCase();
+        const prevQty = previousVariantsBySku.has(skuKey)
+          ? previousVariantsBySku.get(skuKey)
+          : 0;
+        const newQty = Number(variant.stockQuantity || 0);
+        if (prevQty !== newQty) {
+          logEntries.push({
+            product: product._id,
+            productName: product.name,
+            productSku: product.sku,
+            variantSku: skuKey,
+            size: variant.size || '',
+            colourName: variant.colour?.name || '',
+            previousQuantity: prevQty,
+            newQuantity: newQty,
+            delta: newQty - prevQty,
+            reason: 'Product edit stock update',
+            updatedBy: actor?._id || null,
+            updatedByName: actor?.name || 'Admin',
+          });
+        }
+      }
+      if (logEntries.length > 0) {
+        await InventoryLog.insertMany(logEntries).catch(() => null);
+      }
+    }
+
     const populated = await product.populate('category', 'name slug');
     return decorateProduct(populated);
   } catch (error) {
@@ -285,6 +377,127 @@ export const updateProduct = async (productId, payload, files = []) => {
     }
     throw error;
   }
+};
+
+/**
+ * Updates stock quantities for one or more product variants and logs inventory history.
+ */
+export const updateProductStock = async (
+  productId,
+  updates = [],
+  reason = 'Manual stock update',
+  actor = null
+) => {
+  if (!Array.isArray(updates) || updates.length === 0) {
+    throw new ApiError(400, 'At least one variant stock update is required');
+  }
+
+  const product = await Product.findById(productId);
+  if (!product) {
+    throw new ApiError(404, 'Product not found');
+  }
+
+  const logs = [];
+  for (const update of updates) {
+    const qty = Number(update?.stockQuantity);
+    if (!Number.isInteger(qty) || qty < 0) {
+      throw new ApiError(
+        400,
+        'Stock quantity must be a whole non-negative number (0 or greater)'
+      );
+    }
+
+    const target = product.variants.find(
+      (v) =>
+        (update.variantId && String(v._id) === String(update.variantId)) ||
+        (update.variantSku &&
+          String(v.sku).toUpperCase() === String(update.variantSku).toUpperCase())
+    );
+
+    if (!target) {
+      throw new ApiError(
+        404,
+        `Variant not found: ${update.variantSku || update.variantId || 'unknown'}`
+      );
+    }
+
+    const previousQuantity = Number(target.stockQuantity || 0);
+    if (previousQuantity !== qty) {
+      target.stockQuantity = qty;
+      logs.push({
+        product: product._id,
+        productName: product.name,
+        productSku: product.sku,
+        variantSku: target.sku,
+        size: target.size || '',
+        colourName: target.colour?.name || '',
+        previousQuantity,
+        newQuantity: qty,
+        delta: qty - previousQuantity,
+        reason: String(reason || 'Manual stock update').trim() || 'Manual stock update',
+        updatedBy: actor?._id || null,
+        updatedByName: actor?.name || 'Admin',
+      });
+    }
+  }
+
+  await product.save();
+  if (logs.length > 0) {
+    await InventoryLog.insertMany(logs);
+  }
+
+  const populated = await product.populate('category', 'name slug');
+  return decorateProduct(populated);
+};
+
+/**
+ * Reorders a product's images and updates the primary image selection.
+ */
+export const reorderProductImages = async (
+  productId,
+  orderedPublicIds = [],
+  primaryPublicId = ''
+) => {
+  if (!Array.isArray(orderedPublicIds) || orderedPublicIds.length === 0) {
+    throw new ApiError(400, 'orderedPublicIds array is required');
+  }
+
+  const product = await Product.findById(productId);
+  if (!product) {
+    throw new ApiError(404, 'Product not found');
+  }
+
+  const imageByPublicId = new Map(
+    (product.images || []).map((img) => [img.publicId, img])
+  );
+
+  const reordered = [];
+  for (const publicId of orderedPublicIds) {
+    const match = imageByPublicId.get(publicId);
+    if (match) {
+      reordered.push(match);
+      imageByPublicId.delete(publicId);
+    }
+  }
+  for (const remaining of imageByPublicId.values()) {
+    reordered.push(remaining);
+  }
+
+  const chosenPrimary =
+    primaryPublicId || reordered[0]?.publicId || '';
+
+  reordered.forEach((img, index) => {
+    img.sortOrder = index;
+    img.isPrimary = img.publicId === chosenPrimary;
+  });
+
+  if (reordered.length > 0 && !reordered.some((img) => img.isPrimary)) {
+    reordered[0].isPrimary = true;
+  }
+
+  product.images = reordered;
+  await product.save();
+  return decorateProduct(product);
 };
 
 /**

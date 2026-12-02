@@ -226,12 +226,15 @@ productSchema.pre('validate', function syncProductFields(next) {
 
   if (Array.isArray(this.variants) && this.variants.length > 0) {
     const seenSkus = new Set();
-    const sizeSet = new Set(this.sizes || []);
+    const rebuildFromVariants = this.isModified('variants');
+    const sizeSet = new Set(rebuildFromVariants ? [] : this.sizes || []);
     const colourMap = new Map();
 
-    for (const colour of this.colours || []) {
-      if (colour?.name) {
-        colourMap.set(colour.name.toLowerCase(), colour);
+    if (!rebuildFromVariants) {
+      for (const colour of this.colours || []) {
+        if (colour?.name) {
+          colourMap.set(colour.name.toLowerCase(), colour);
+        }
       }
     }
 

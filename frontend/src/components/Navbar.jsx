@@ -1,9 +1,24 @@
 import { Menu, Search, ShoppingBag, User, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
+import { useCategories } from '../hooks/useCategories';
 import { BRAND_NAME, NAV_LINKS } from '../utils/constants';
+
+const isNavLinkActive = (linkPath, location) => {
+  const [targetPathname, targetQuery = ''] = linkPath.split('?');
+  if (location.pathname !== targetPathname) {
+    return false;
+  }
+  if (!targetQuery) {
+    const currentCategory = new URLSearchParams(location.search).get('category');
+    return targetPathname !== '/shop' || !currentCategory;
+  }
+  const targetCategory = new URLSearchParams(targetQuery).get('category');
+  const currentCategory = new URLSearchParams(location.search).get('category');
+  return targetCategory === currentCategory;
+};
 
 export const Navbar = () => {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -12,8 +27,27 @@ export const Navbar = () => {
   const [scrolled, setScrolled] = useState(false);
   const searchRef = useRef(null);
   const navigate = useNavigate();
+  const location = useLocation();
   const { user } = useAuth();
   const { count } = useCart();
+  const { categories } = useCategories();
+
+  const navLinks = useMemo(() => {
+    if (!categories || categories.length === 0) {
+      return NAV_LINKS;
+    }
+    const categoryLinks = categories.slice(0, 4).map((cat) => ({
+      label: cat.name,
+      path: `/shop?category=${cat.slug}`,
+    }));
+    return [
+      { label: 'Home', path: '/' },
+      { label: 'Shop', path: '/shop' },
+      ...categoryLinks,
+      { label: 'About', path: '/about' },
+      { label: 'Contact', path: '/contact' },
+    ];
+  }, [categories]);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 50);
@@ -76,21 +110,22 @@ export const Navbar = () => {
 
             {/* Desktop nav */}
             <nav className="hidden lg:flex items-center gap-7 text-xs font-medium uppercase tracking-[0.18em]">
-              {NAV_LINKS.map(link => (
-                <NavLink
-                  key={link.path}
-                  to={link.path}
-                  className={({ isActive }) =>
-                    `transition-colors duration-200 pb-0.5 border-b-2 ${
-                      isActive
+              {navLinks.map(link => {
+                const active = isNavLinkActive(link.path, location);
+                return (
+                  <Link
+                    key={link.path}
+                    to={link.path}
+                    className={`transition-colors duration-200 pb-0.5 border-b-2 ${
+                      active
                         ? 'text-deep-chocolate border-champagne-beige'
                         : 'text-muted-mocha border-transparent hover:text-deep-chocolate hover:border-champagne-beige/50'
-                    }`
-                  }
-                >
-                  {link.label}
-                </NavLink>
-              ))}
+                    }`}
+                  >
+                    {link.label}
+                  </Link>
+                );
+              })}
             </nav>
 
             {/* Icons */}
@@ -167,20 +202,21 @@ export const Navbar = () => {
               </button>
             </div>
             <nav className="flex-1 overflow-y-auto px-6 py-6 space-y-1">
-              {NAV_LINKS.map(link => (
-                <NavLink
-                  key={link.path}
-                  to={link.path}
-                  onClick={() => setMobileOpen(false)}
-                  className={({ isActive }) =>
-                    `block py-3 text-sm font-medium uppercase tracking-[0.18em] border-b border-soft-sand/60 ${
-                      isActive ? 'text-deep-chocolate' : 'text-muted-mocha'
-                    }`
-                  }
-                >
-                  {link.label}
-                </NavLink>
-              ))}
+              {navLinks.map(link => {
+                const active = isNavLinkActive(link.path, location);
+                return (
+                  <Link
+                    key={link.path}
+                    to={link.path}
+                    onClick={() => setMobileOpen(false)}
+                    className={`block py-3 text-sm font-medium uppercase tracking-[0.18em] border-b border-soft-sand/60 ${
+                      active ? 'text-deep-chocolate' : 'text-muted-mocha'
+                    }`}
+                  >
+                    {link.label}
+                  </Link>
+                );
+              })}
             </nav>
             <div className="px-6 py-5 border-t border-soft-sand space-y-3">
               <Link

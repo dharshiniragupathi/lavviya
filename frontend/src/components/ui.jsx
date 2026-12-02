@@ -1,3 +1,28 @@
+import { useEffect, useState } from 'react';
+
+export const FALLBACK_IMAGE_URL = '/images/placeholder.svg';
+
+export const SafeImage = ({ src, fallbackSrc = FALLBACK_IMAGE_URL, alt = '', ...props }) => {
+  const [imgSrc, setImgSrc] = useState(src || fallbackSrc);
+
+  useEffect(() => {
+    setImgSrc(src || fallbackSrc);
+  }, [src, fallbackSrc]);
+
+  return (
+    <img
+      src={imgSrc}
+      alt={alt}
+      onError={() => {
+        if (imgSrc !== fallbackSrc) {
+          setImgSrc(fallbackSrc);
+        }
+      }}
+      {...props}
+    />
+  );
+};
+
 export const SectionHeader = ({ eyebrow, title, subtitle, center = false }) => (
   <div className={`mb-10 ${center ? 'text-center' : ''}`}>
     {eyebrow && (

@@ -1,22 +1,46 @@
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import env, { validateEnv } from './config/env.js';
 import { configureCloudinary } from './config/cloudinary.js';
 import apiRoutes from './routes/index.js';
 import { notFound } from './middleware/notFound.js';
 import { errorHandler } from './middleware/errorHandler.js';
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
 validateEnv();
 configureCloudinary();
 
 const app = express();
 
-app.use(helmet());
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+  })
+);
+const isOriginAllowed = (origin) => {
+  if (!origin || env.clientOrigins.includes(origin)) {
+    return true;
+  }
+
+  if (env.nodeEnv !== 'production') {
+    const normalized = origin.replace('://127.0.0.1', '://localhost');
+    if (env.clientOrigins.includes(normalized)) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin || env.clientOrigins.includes(origin)) {
+      if (isOriginAllowed(origin)) {
         callback(null, true);
         return;
       }
@@ -27,6 +51,7 @@ app.use(
 );
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true }));
+app.use('/uploads', express.static(path.resolve(__dirname, 'uploads')));
 
 app.get('/', (_req, res) => {
   res.json({
