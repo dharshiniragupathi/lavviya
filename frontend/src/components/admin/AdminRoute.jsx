@@ -1,6 +1,7 @@
 import { ShieldAlert } from 'lucide-react';
 import { Link, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { BrandLogo } from '../BrandLogo';
 import { Btn } from '../ui';
 
 export const AdminRoute = () => {
@@ -11,10 +12,8 @@ export const AdminRoute = () => {
     return (
       <div className="min-h-screen bg-warm-ivory flex items-center justify-center">
         <div className="text-center">
-          <p className="font-display text-2xl tracking-[0.22em] text-deep-chocolate">
-            LAAVIYA
-          </p>
-          <p className="mt-2 text-xs uppercase tracking-[0.26em] text-muted-mocha">
+          <BrandLogo variant="dark" className="h-16 w-auto mx-auto" />
+          <p className="mt-3 text-xs uppercase tracking-[0.26em] text-muted-mocha">
             Verifying admin session…
           </p>
         </div>

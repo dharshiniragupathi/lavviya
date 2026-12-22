@@ -14,7 +14,7 @@ import {
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { BRAND_NAME } from '../../utils/constants';
+import { BrandLogo } from '../BrandLogo';
 
 const ADMIN_NAV = [
   { label: 'Dashboard', to: '/admin', icon: LayoutDashboard, end: true },
@@ -66,12 +66,10 @@ export const AdminLayout = () => {
     <div className="min-h-screen bg-warm-ivory flex">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 bg-deep-chocolate text-warm-ivory border-r border-muted-mocha/20">
-        <div className="px-6 py-6 border-b border-warm-ivory/10">
-          <Link to="/admin" className="block">
-            <span className="font-display text-2xl tracking-[0.2em] text-warm-ivory">
-              {BRAND_NAME}
-            </span>
-            <span className="block mt-1 text-[10px] uppercase tracking-[0.28em] text-champagne-beige">
+        <div className="px-6 py-5 border-b border-warm-ivory/10">
+          <Link to="/admin" className="inline-block">
+            <BrandLogo variant="light" className="h-12 w-auto" />
+            <span className="block mt-2 text-[10px] uppercase tracking-[0.28em] text-champagne-beige">
               Atelier Admin
             </span>
           </Link>
@@ -116,12 +114,10 @@ export const AdminLayout = () => {
             onClick={() => setSidebarOpen(false)}
           />
           <aside className="relative flex w-72 max-w-[85vw] flex-col bg-deep-chocolate text-warm-ivory shadow-2xl">
-            <div className="flex items-center justify-between px-6 py-5 border-b border-warm-ivory/10">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-warm-ivory/10">
               <div>
-                <span className="font-display text-xl tracking-[0.2em] text-warm-ivory">
-                  {BRAND_NAME}
-                </span>
-                <span className="block text-[9px] uppercase tracking-[0.26em] text-champagne-beige">
+                <BrandLogo variant="light" className="h-10 w-auto" />
+                <span className="block mt-1 text-[9px] uppercase tracking-[0.26em] text-champagne-beige">
                   Atelier Admin
                 </span>
               </div>
@@ -169,8 +165,9 @@ export const AdminLayout = () => {
             aria-label="Open admin navigation"
           >
             <Menu size={20} />
-            <span className="font-display text-lg tracking-[0.18em]">
-              {BRAND_NAME} ADMIN
+            <BrandLogo variant="dark" className="h-9 w-auto" />
+            <span className="text-[10px] uppercase tracking-[0.2em] text-muted-mocha font-medium">
+              Admin
             </span>
           </button>
           <Link

@@ -8,6 +8,7 @@ import {
 } from '../controllers/adminController.js';
 import {
   createAdminCategory,
+  deleteAdminCategory,
   updateAdminCategory,
 } from '../controllers/categoryController.js';
 import {
@@ -58,6 +59,7 @@ router.put(
   validateCategoryInput(true),
   updateAdminCategory
 );
+router.delete('/categories/:id', deleteAdminCategory);
 
 // Admin Product Routes
 router.get('/products/:id', getAdminProductById);

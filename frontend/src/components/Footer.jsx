@@ -2,6 +2,7 @@ import { useState } from 'react';
 import toast from 'react-hot-toast';
 import { Link } from 'react-router-dom';
 import { BRAND_NAME, CONTACT_INFO, NAV_LINKS } from '../utils/constants';
+import { BrandLogo } from './BrandLogo';
 
 const POLICY_LINKS = [
   { label: 'Privacy Policy', path: '/privacy-policy' },
@@ -54,7 +55,9 @@ export const Footer = () => {
       {/* Links grid */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-8 py-12">
         <div className="col-span-2 md:col-span-1">
-          <p className="font-display text-xl tracking-[0.2em] text-champagne-beige">{BRAND_NAME}</p>
+          <Link to="/" className="inline-block" aria-label="LAAVIYA Home">
+            <BrandLogo variant="light" className="h-14 w-auto" />
+          </Link>
           <p className="mt-3 text-xs leading-relaxed text-warm-ivory/60 max-w-[200px]">
             Contemporary Indian women's wear rooted in artisanal craft and thoughtful design.
           </p>

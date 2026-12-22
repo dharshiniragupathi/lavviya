@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { BrandLogo } from '../components/BrandLogo';
 import { Btn, ErrorMessage } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { BRAND_NAME } from '../utils/constants';
@@ -30,8 +31,8 @@ const LoginPage = () => {
     <div className="min-h-screen bg-warm-ivory flex items-center justify-center px-4 py-20">
       <div className="w-full max-w-sm">
         <div className="text-center mb-8">
-          <Link to="/" className="font-display text-2xl tracking-[0.22em] text-deep-chocolate">
-            {BRAND_NAME}
+          <Link to="/" className="inline-block" aria-label="LAAVIYA Home">
+            <BrandLogo variant="dark" className="h-14 w-auto mx-auto" />
           </Link>
           <h1 className="font-display text-2xl text-deep-chocolate mt-4">Welcome Back</h1>
           <p className="text-sm text-muted-mocha mt-1">Sign in to your account</p>

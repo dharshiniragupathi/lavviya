@@ -1,7 +1,10 @@
 import Category from '../models/Category.js';
 import Product from '../models/Product.js';
 import { ApiError } from '../utils/ApiError.js';
-import { formatImageWithPreviews } from './cloudinaryService.js';
+import {
+  deleteCloudinaryImage,
+  formatImageWithPreviews,
+} from './cloudinaryService.js';
 
 const decorateCategory = (categoryDoc) => {
   const category =
@@ -79,4 +82,44 @@ export const updateCategory = async (categoryId, payload) => {
   }
 
   return decorateCategory(category);
+};
+
+/**
+ * Soft-deactivates a category by default, or permanently deletes it when empty.
+ */
+export const deleteCategory = async (
+  categoryId,
+  { permanent = false } = {}
+) => {
+  const category = await Category.findById(categoryId);
+  if (!category) {
+    throw new ApiError(404, 'Category not found');
+  }
+
+  if (!permanent) {
+    category.isActive = false;
+    await category.save();
+    return {
+      mode: 'deactivated',
+      category: decorateCategory(category),
+    };
+  }
+
+  const productCount = await Product.countDocuments({ category: category._id });
+  if (productCount > 0) {
+    throw new ApiError(
+      409,
+      `Cannot permanently delete "${category.name}" because ${productCount} product${productCount === 1 ? '' : 's'} still belong to it. Move or delete those products first, or deactivate the category instead.`
+    );
+  }
+
+  if (category.image?.publicId) {
+    await deleteCloudinaryImage(category.image.publicId).catch(() => null);
+  }
+
+  await category.deleteOne();
+  return {
+    mode: 'deleted',
+    deletedId: categoryId,
+  };
 };

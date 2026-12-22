@@ -1,9 +1,9 @@
 import { Lock } from 'lucide-react';
 import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { BrandLogo } from '../../components/BrandLogo';
 import { Btn, ErrorMessage } from '../../components/ui';
 import { useAuth } from '../../context/AuthContext';
-import { BRAND_NAME } from '../../utils/constants';
 
 const AdminLoginPage = () => {
   const { user, isAdmin, login, logout } = useAuth();
@@ -42,16 +42,13 @@ const AdminLoginPage = () => {
     <div className="min-h-screen bg-deep-chocolate flex items-center justify-center px-4 py-16">
       <div className="w-full max-w-md rounded-2xl border border-champagne-beige/30 bg-warm-ivory p-8 shadow-2xl">
         <div className="text-center mb-8">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-soft-sand text-deep-chocolate">
-            <Lock size={20} />
+          <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-soft-sand text-deep-chocolate">
+            <Lock size={18} />
           </div>
-          <Link
-            to="/"
-            className="font-display text-2xl tracking-[0.22em] text-deep-chocolate"
-          >
-            {BRAND_NAME}
+          <Link to="/" className="inline-block" aria-label="LAAVIYA Home">
+            <BrandLogo variant="dark" className="h-14 w-auto mx-auto" />
           </Link>
-          <p className="mt-1 text-[10px] uppercase tracking-[0.3em] text-muted-mocha">
+          <p className="mt-2 text-[10px] uppercase tracking-[0.3em] text-muted-mocha">
             Atelier Management Portal
           </p>
           <h1 className="font-display text-2xl text-deep-chocolate mt-4">

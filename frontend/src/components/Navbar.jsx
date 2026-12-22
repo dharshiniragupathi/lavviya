@@ -4,7 +4,8 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { useCategories } from '../hooks/useCategories';
-import { BRAND_NAME, NAV_LINKS } from '../utils/constants';
+import { NAV_LINKS } from '../utils/constants';
+import { BrandLogo } from './BrandLogo';
 
 const isNavLinkActive = (linkPath, location) => {
   const [targetPathname, targetQuery = ''] = linkPath.split('?');
@@ -99,13 +100,8 @@ export const Navbar = () => {
             </button>
 
             {/* Logo */}
-            <Link to="/" className="flex flex-col items-center lg:items-start">
-              <span className="font-display text-xl sm:text-2xl tracking-[0.22em] text-deep-chocolate">
-                {BRAND_NAME}
-              </span>
-              <span className="hidden sm:block text-[9px] tracking-[0.3em] uppercase text-muted-mocha">
-                Atelier · India
-              </span>
+            <Link to="/" className="flex items-center" aria-label="LAAVIYA Home">
+              <BrandLogo variant="dark" className="h-10 sm:h-12 w-auto" />
             </Link>
 
             {/* Desktop nav */}
@@ -195,8 +191,10 @@ export const Navbar = () => {
             onClick={() => setMobileOpen(false)}
           />
           <div className="relative w-72 max-w-[85vw] bg-warm-ivory h-full flex flex-col shadow-xl animate-slide-up">
-            <div className="flex items-center justify-between px-6 py-5 border-b border-soft-sand">
-              <span className="font-display text-xl tracking-[0.2em] text-deep-chocolate">{BRAND_NAME}</span>
+            <div className="flex items-center justify-between px-6 py-4 border-b border-soft-sand">
+              <Link to="/" onClick={() => setMobileOpen(false)} aria-label="LAAVIYA Home">
+                <BrandLogo variant="dark" className="h-10 w-auto" />
+              </Link>
               <button onClick={() => setMobileOpen(false)} className="text-muted-mocha">
                 <X size={20} />
               </button>

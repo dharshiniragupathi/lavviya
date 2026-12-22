@@ -100,6 +100,13 @@ export const createAdminCategory = (payload) =>
 export const updateAdminCategory = (id, payload) =>
   apiClient.put(`/admin/categories/${id}`, payload).then((r) => r.data);
 
+export const deleteAdminCategory = (id, { permanent = false } = {}) =>
+  apiClient
+    .delete(`/admin/categories/${id}`, {
+      params: permanent ? { permanent: 'true' } : undefined,
+    })
+    .then((r) => r.data);
+
 export const getAdminInventory = (params = {}) =>
   apiClient
     .get('/admin/inventory', { params: cleanParams(params) })

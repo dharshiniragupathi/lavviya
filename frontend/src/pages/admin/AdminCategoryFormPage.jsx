@@ -12,6 +12,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ConfirmDialog } from '../../components/admin/ConfirmDialog';
 import {
   Btn,
   ErrorMessage,
@@ -20,6 +21,7 @@ import {
 } from '../../components/ui';
 import {
   createAdminCategory,
+  deleteAdminCategory,
   getAdminCategories,
   updateAdminCategory,
 } from '../../services/adminApi';
@@ -324,6 +326,9 @@ const AdminCategoryFormPage = () => {
   const [loadingPage, setLoadingPage] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [productCount, setProductCount] = useState(0);
 
   // Form fields
   const [name, setName] = useState('');
@@ -378,6 +383,7 @@ const AdminCategoryFormPage = () => {
           setDescription(found.description || '');
           setDisplayOrder(String(found.displayOrder ?? 0));
           setIsActive(found.isActive !== false);
+          setProductCount(found.totalProductCount ?? found.productCount ?? 0);
           setImagePreview(found.image?.previewUrl || found.image?.url || '');
           setAttributeSchema(
             Array.isArray(found.attributeSchema)
@@ -638,6 +644,36 @@ const AdminCategoryFormPage = () => {
       showFormError(err.message);
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleDeactivateCategory = async () => {
+    setDeleting(true);
+    try {
+      await deleteAdminCategory(id, { permanent: false });
+      toast.success(`"${name.trim() || 'Category'}" deactivated`);
+      setDeleteDialogOpen(false);
+      navigate('/admin/categories');
+    } catch (err) {
+      showFormError(err.message);
+      setDeleteDialogOpen(false);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const handlePermanentDeleteCategory = async () => {
+    setDeleting(true);
+    try {
+      await deleteAdminCategory(id, { permanent: true });
+      toast.success(`"${name.trim() || 'Category'}" permanently deleted`);
+      setDeleteDialogOpen(false);
+      navigate('/admin/categories');
+    } catch (err) {
+      showFormError(err.message);
+      setDeleteDialogOpen(false);
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -1145,20 +1181,56 @@ const AdminCategoryFormPage = () => {
       </section>
 
       {/* Bottom Actions */}
-      <div className="flex justify-end gap-3">
-        <Link to="/admin/categories">
-          <Btn type="button" variant="secondary">
-            Cancel
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          {isEditing && (
+            <button
+              type="button"
+              onClick={() => setDeleteDialogOpen(true)}
+              disabled={submitting || deleting}
+              className="inline-flex items-center gap-2 rounded-full border border-red-200 px-5 py-3 text-xs font-medium uppercase tracking-[0.18em] text-red-700 hover:bg-red-50 transition-colors disabled:opacity-50"
+            >
+              <Trash2 size={14} /> Delete Category
+            </button>
+          )}
+        </div>
+        <div className="flex gap-3">
+          <Link to="/admin/categories">
+            <Btn type="button" variant="secondary">
+              Cancel
+            </Btn>
+          </Link>
+          <Btn type="submit" disabled={submitting}>
+            {submitting
+              ? 'Saving…'
+              : isEditing
+                ? 'Save Changes'
+                : 'Publish Category'}
           </Btn>
-        </Link>
-        <Btn type="submit" disabled={submitting}>
-          {submitting
-            ? 'Saving…'
-            : isEditing
-              ? 'Save Changes'
-              : 'Publish Category'}
-        </Btn>
+        </div>
       </div>
+
+      <ConfirmDialog
+        open={deleteDialogOpen}
+        title={`Remove "${name.trim() || 'this category'}"?`}
+        description={
+          productCount > 0
+            ? `This category currently has ${productCount} product(s). You can deactivate it to hide it from the storefront, or move/delete those products before permanently deleting it.`
+            : 'You can safely deactivate this category to hide it from the storefront, or permanently delete it and remove its cover image.'
+        }
+        confirmLabel="Delete Permanently"
+        secondaryAction={
+          isActive
+            ? {
+                label: 'Deactivate (Hide)',
+                onClick: handleDeactivateCategory,
+              }
+            : null
+        }
+        loading={deleting}
+        onConfirm={handlePermanentDeleteCategory}
+        onCancel={() => setDeleteDialogOpen(false)}
+      />
     </form>
   );
 };

@@ -4,13 +4,16 @@ import {
   EyeOff,
   FolderOpen,
   Plus,
+  Trash2,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Link } from 'react-router-dom';
+import { ConfirmDialog } from '../../components/admin/ConfirmDialog';
 import { Btn, EmptyState, ErrorMessage, SafeImage } from '../../components/ui';
 import {
+  deleteAdminCategory,
   getAdminCategories,
   getAdminProducts,
   updateAdminCategory,
@@ -25,6 +28,10 @@ const AdminCategoriesPage = () => {
   const [viewingCategory, setViewingCategory] = useState(null);
   const [categoryProducts, setCategoryProducts] = useState([]);
   const [loadingCatProducts, setLoadingCatProducts] = useState(false);
+
+  // Delete / deactivate confirmation dialog
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   const loadCategories = useCallback(async () => {
     setLoading(true);
@@ -72,6 +79,36 @@ const AdminCategoriesPage = () => {
       setCategoryProducts([]);
     } finally {
       setLoadingCatProducts(false);
+    }
+  };
+
+  const handleDeactivateCategory = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await deleteAdminCategory(deleteTarget._id, { permanent: false });
+      toast.success(`"${deleteTarget.name}" deactivated`);
+      setDeleteTarget(null);
+      loadCategories();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const handlePermanentDeleteCategory = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await deleteAdminCategory(deleteTarget._id, { permanent: true });
+      toast.success(`"${deleteTarget.name}" permanently deleted`);
+      setDeleteTarget(null);
+      loadCategories();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -195,17 +232,51 @@ const AdminCategoriesPage = () => {
                   <FolderOpen size={14} /> View Products
                 </button>
 
-                <Link
-                  to={`/admin/categories/${cat._id}/edit`}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-soft-sand px-3 py-1.5 text-xs text-deep-chocolate hover:border-deep-chocolate"
-                >
-                  <Edit3 size={12} /> Edit
-                </Link>
+                <div className="flex items-center gap-1.5">
+                  <Link
+                    to={`/admin/categories/${cat._id}/edit`}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-soft-sand px-3 py-1.5 text-xs text-deep-chocolate hover:border-deep-chocolate"
+                  >
+                    <Edit3 size={12} /> Edit
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => setDeleteTarget(cat)}
+                    className="inline-flex items-center justify-center rounded-lg border border-soft-sand p-1.5 text-red-600 hover:border-red-300 hover:bg-red-50 transition-colors"
+                    title="Deactivate or delete category"
+                    aria-label={`Delete ${cat.name}`}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
               </div>
             </div>
           ))}
         </div>
       )}
+
+      {/* Delete / Deactivate Confirmation Dialog */}
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title={`Remove "${deleteTarget?.name || ''}"?`}
+        description={
+          (deleteTarget?.totalProductCount ?? deleteTarget?.productCount ?? 0) > 0
+            ? `This category currently has ${deleteTarget.totalProductCount ?? deleteTarget.productCount} product(s). You can deactivate it to hide it from the storefront, or move/delete those products before permanently deleting it.`
+            : 'You can safely deactivate this category to hide it from the storefront, or permanently delete it and remove its cover image.'
+        }
+        confirmLabel="Delete Permanently"
+        secondaryAction={
+          deleteTarget?.isActive
+            ? {
+                label: 'Deactivate (Hide)',
+                onClick: handleDeactivateCategory,
+              }
+            : null
+        }
+        loading={deleting}
+        onConfirm={handlePermanentDeleteCategory}
+        onCancel={() => setDeleteTarget(null)}
+      />
 
       {/* View Category Products Modal */}
       {viewingCategory && (
