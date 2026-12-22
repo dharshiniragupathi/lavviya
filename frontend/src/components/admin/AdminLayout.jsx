@@ -1,6 +1,7 @@
 import {
   Boxes,
   ExternalLink,
+  FolderPlus,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -21,6 +22,7 @@ const ADMIN_NAV = [
   { label: 'Add Product', to: '/admin/products/new', icon: PlusCircle, end: true },
   { label: 'Inventory', to: '/admin/inventory', icon: Boxes, end: true },
   { label: 'Categories', to: '/admin/categories', icon: Tags, end: true },
+  { label: 'Add Category', to: '/admin/categories/new', icon: FolderPlus, end: true },
   { label: 'Orders', to: '/admin/orders', icon: ShoppingBag, end: true },
 ];
 

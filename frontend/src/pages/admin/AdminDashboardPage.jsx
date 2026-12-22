@@ -151,6 +151,12 @@ const AdminDashboardPage = () => {
             <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
             Refresh
           </Btn>
+          <Link to="/admin/categories/new">
+            <Btn variant="secondary">
+              <Plus size={14} />
+              Add Category
+            </Btn>
+          </Link>
           <Link to="/admin/products/new">
             <Btn>
               <Plus size={14} />

@@ -5,6 +5,7 @@ import { MainLayout } from '../layouts/MainLayout';
 import AboutPage from '../pages/AboutPage';
 import AccountPage from '../pages/AccountPage';
 import AdminCategoriesPage from '../pages/admin/AdminCategoriesPage';
+import AdminCategoryFormPage from '../pages/admin/AdminCategoryFormPage';
 import AdminDashboardPage from '../pages/admin/AdminDashboardPage';
 import AdminInventoryPage from '../pages/admin/AdminInventoryPage';
 import AdminLoginPage from '../pages/admin/AdminLoginPage';
@@ -38,6 +39,8 @@ export const AppRoutes = () => (
           <Route path="products/:id/edit" element={<AdminProductFormPage />} />
           <Route path="inventory" element={<AdminInventoryPage />} />
           <Route path="categories" element={<AdminCategoriesPage />} />
+          <Route path="categories/new" element={<AdminCategoryFormPage />} />
+          <Route path="categories/:id/edit" element={<AdminCategoryFormPage />} />
           <Route path="orders" element={<AdminOrdersPage />} />
         </Route>
       </Route>

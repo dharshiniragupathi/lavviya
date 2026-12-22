@@ -31,12 +31,55 @@ const CARE_PRESETS = [
   'Steam iron on reverse',
 ];
 
+const ALLOWED_IMAGE_TYPES = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+  'image/avif',
+]);
+
+const PALETTE_SKU_CODES = {
+  'deep chocolate brown': 'CHOC',
+  'champagne beige': 'CHMP',
+  'warm ivory': 'IVRY',
+  'soft sand': 'SAND',
+  'muted mocha': 'MOCH',
+  'warm charcoal': 'CHAR',
+};
+
+const UPLOAD_BATCH_SIZE = 2;
+
 const slugCode = (value = '') =>
   String(value)
     .trim()
     .toUpperCase()
     .replace(/[^A-Z0-9]+/g, '')
     .slice(0, 4) || 'VAR';
+
+const buildColourCodeMap = (colours = []) => {
+  const used = new Set();
+  const codeMap = new Map();
+
+  colours.forEach((colour) => {
+    const rawName = String(colour?.name || '').trim();
+    const key = rawName.toLowerCase();
+    const base = PALETTE_SKU_CODES[key] || slugCode(rawName);
+    let candidate = base;
+    let counter = 2;
+    while (used.has(candidate)) {
+      candidate = `${base.slice(0, 3)}${counter}`;
+      counter += 1;
+    }
+    used.add(candidate);
+    codeMap.set(key, candidate);
+  });
+
+  return codeMap;
+};
+
+const buildSkuSuffix = () =>
+  Math.random().toString(36).slice(2, 5).toUpperCase();
 
 const buildVariantKey = (size, colourName) =>
   `${String(size).trim()}::${String(colourName).trim().toLowerCase()}`;
@@ -55,6 +98,8 @@ const AdminProductFormPage = () => {
   // Form fields
   const [name, setName] = useState('');
   const [sku, setSku] = useState('');
+  const [skuEdited, setSkuEdited] = useState(isEditing);
+  const [skuSuffix] = useState(buildSkuSuffix);
   const [categoryId, setCategoryId] = useState('');
   const [description, setDescription] = useState('');
   const [sellingPrice, setSellingPrice] = useState('');
@@ -130,6 +175,7 @@ const AdminProductFormPage = () => {
 
           setName(p.name || '');
           setSku(p.sku || '');
+          setSkuEdited(true);
           setCategoryId(p.category?._id || p.category || '');
           setDescription(p.description || '');
           setSellingPrice(String(p.sellingPrice ?? ''));
@@ -208,41 +254,57 @@ const AdminProductFormPage = () => {
     };
   }, [id, isEditing]);
 
-  // Auto-generate base SKU when creating a new product if empty
+  // Auto-generate a unique readable base SKU when creating a new product
   useEffect(() => {
-    if (!isEditing && !sku && name.trim().length >= 3) {
+    if (!isEditing && !skuEdited && name.trim().length >= 2) {
       const code = name
         .trim()
         .toUpperCase()
         .replace(/[^A-Z0-9]+/g, '-')
         .replace(/^-|-$/g, '')
-        .slice(0, 10);
+        .slice(0, 10)
+        .replace(/-$/g, '');
       if (code) {
-        setSku(`LAA-${code}`);
+        setSku(`LAA-${code}-${skuSuffix}`);
       }
     }
-  }, [name, sku, isEditing]);
+  }, [name, skuEdited, skuSuffix, isEditing]);
 
   const selectedCategory = useMemo(
     () => categories.find((c) => c._id === categoryId) || null,
     [categories, categoryId]
   );
 
-  // Build Size x Colour combinations cleanly
+  // Build Size x Colour combinations cleanly with guaranteed unique variant SKUs
   const variantRows = useMemo(() => {
     const rows = [];
-    const baseSku = (sku || 'LAA-PROD').trim().toUpperCase();
+    const baseSku = (sku || `LAA-PROD-${skuSuffix}`).trim().toUpperCase();
+    const colourCodes = buildColourCodeMap(selectedColours);
+    const seenVariantSkus = new Set();
+
     selectedColours.forEach((colour) => {
+      const colourCode =
+        colourCodes.get(String(colour.name || '').trim().toLowerCase()) ||
+        slugCode(colour.name);
+
       selectedSizes.forEach((size) => {
         const key = buildVariantKey(size, colour.name);
         const existing = variantMap[key];
+        let candidateSku =
+          existing?.sku ||
+          `${baseSku}-${slugCode(size)}-${colourCode}`;
+        let counter = 2;
+        while (seenVariantSkus.has(candidateSku.toUpperCase())) {
+          candidateSku = `${baseSku}-${slugCode(size)}-${colourCode}${counter}`;
+          counter += 1;
+        }
+        seenVariantSkus.add(candidateSku.toUpperCase());
+
         rows.push({
           key,
           size,
           colour,
-          sku:
-            existing?.sku ||
-            `${baseSku}-${slugCode(size)}-${slugCode(colour.name)}`,
+          sku: candidateSku,
           stockQuantity:
             existing?.stockQuantity !== undefined ? existing.stockQuantity : 10,
           priceOverride: existing?.priceOverride ?? '',
@@ -251,7 +313,7 @@ const AdminProductFormPage = () => {
       });
     });
     return rows;
-  }, [selectedSizes, selectedColours, variantMap, sku]);
+  }, [selectedSizes, selectedColours, variantMap, sku, skuSuffix]);
 
   const updateVariantField = (key, field, value) => {
     setVariantMap((prev) => {
@@ -332,11 +394,30 @@ const AdminProductFormPage = () => {
     setNewColourName('');
   };
 
+  const showFormError = (message) => {
+    const safeMessage = message || 'Could not save product. Please try again.';
+    setError(safeMessage);
+    toast.error(safeMessage);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   // Image management handlers
   const handleSelectFiles = (fileList) => {
-    const selected = Array.from(fileList || []).filter((f) =>
-      f.type.startsWith('image/')
-    );
+    const incoming = Array.from(fileList || []);
+    const selected = [];
+    for (const file of incoming) {
+      if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
+        toast.error(
+          `Skipped "${file.name}" (${file.type || 'unknown'}). Use JPG, PNG, WebP, or AVIF.`
+        );
+        continue;
+      }
+      if (file.size > 50 * 1024 * 1024) {
+        toast.error(`Skipped "${file.name}" — image must be smaller than 50 MB.`);
+        continue;
+      }
+      selected.push(file);
+    }
     if (selected.length === 0) return;
 
     setImages((prev) => {
@@ -365,34 +446,42 @@ const AdminProductFormPage = () => {
 
     setUploadingImages(true);
     try {
-      const res = await uploadAdminMedia(
-        pendingEntries.map((entry) => entry.img.file),
-        'products'
-      );
-      const uploaded = res.data?.images || [];
       const nextImages = [...images];
+      let uploadedTotal = 0;
 
-      pendingEntries.forEach(({ img, idx }, i) => {
-        const up = uploaded[i];
-        if (!up) return;
-        URL.revokeObjectURL(img.previewUrl);
-        sessionUploadedIdsRef.current.add(up.publicId);
-        nextImages[idx] = {
-          kind: 'saved',
-          url: up.url,
-          publicId: up.publicId,
-          alt: img.alt || name || '',
-          isPrimary: img.isPrimary,
-          thumbnailUrl: up.thumbnailUrl || up.url,
-          previewUrl: up.previewUrl || up.url,
-        };
-      });
+      // Upload in small batches so multiple large (20–50 MB) images never hit body/count/timeout limits
+      for (let start = 0; start < pendingEntries.length; start += UPLOAD_BATCH_SIZE) {
+        const batch = pendingEntries.slice(start, start + UPLOAD_BATCH_SIZE);
+        const res = await uploadAdminMedia(
+          batch.map((entry) => entry.img.file),
+          'products'
+        );
+        const uploaded = res.data?.images || [];
 
-      setImages(nextImages);
-      toast.success(`Uploaded ${uploaded.length} image(s)`);
+        batch.forEach(({ img, idx }, i) => {
+          const up = uploaded[i];
+          if (!up) return;
+          URL.revokeObjectURL(img.previewUrl);
+          sessionUploadedIdsRef.current.add(up.publicId);
+          nextImages[idx] = {
+            kind: 'saved',
+            url: up.url,
+            publicId: up.publicId,
+            alt: img.alt || name || '',
+            isPrimary: img.isPrimary,
+            thumbnailUrl: up.thumbnailUrl || up.url,
+            previewUrl: up.previewUrl || up.url,
+          };
+          uploadedTotal += 1;
+        });
+
+        setImages([...nextImages]);
+      }
+
+      toast.success(`Uploaded ${uploadedTotal} image(s)`);
       return nextImages;
     } catch (err) {
-      toast.error(err.message);
+      showFormError(`Image upload failed: ${err.message}`);
       return null;
     } finally {
       setUploadingImages(false);
@@ -505,29 +594,33 @@ const AdminProductFormPage = () => {
     e.preventDefault();
     setError('');
 
+    if (description.trim().length < 5) {
+      showFormError('Product description must be at least 5 characters.');
+      return;
+    }
     if (!categoryId) {
-      setError('Please select a category');
+      showFormError('Please select a category');
       return;
     }
     if (variantRows.length === 0) {
-      setError('Select at least one size and one colour to generate variants');
+      showFormError('Select at least one size and one colour to generate variants');
       return;
     }
     const sellingNum = Number(sellingPrice);
     const originalNum = Number(originalPrice);
     if (!Number.isFinite(sellingNum) || sellingNum < 0) {
-      setError('Please enter a valid non-negative selling price');
+      showFormError('Please enter a valid non-negative selling price');
       return;
     }
     if (!Number.isFinite(originalNum) || originalNum < sellingNum) {
-      setError('Original price must be greater than or equal to selling price');
+      showFormError('Original price must be greater than or equal to selling price');
       return;
     }
 
     for (const row of variantRows) {
       const qty = Number(row.stockQuantity);
       if (!Number.isInteger(qty) || qty < 0) {
-        setError(`Stock quantity for ${row.sku} must be a whole number >= 0`);
+        showFormError(`Stock quantity for ${row.sku} must be a whole number >= 0`);
         return;
       }
     }
@@ -596,7 +689,7 @@ const AdminProductFormPage = () => {
       sessionUploadedIdsRef.current.clear();
       navigate('/admin/products');
     } catch (err) {
-      setError(err.message);
+      showFormError(err.message);
     } finally {
       setSubmitting(false);
     }
@@ -677,7 +770,10 @@ const AdminProductFormPage = () => {
                 type="text"
                 required
                 value={sku}
-                onChange={(e) => setSku(e.target.value.toUpperCase())}
+                onChange={(e) => {
+                  setSkuEdited(true);
+                  setSku(e.target.value.toUpperCase());
+                }}
                 placeholder="LAA-KRT-002"
                 className="w-full rounded-xl border border-soft-sand px-4 py-2.5 text-sm uppercase text-deep-chocolate outline-none focus:border-champagne-beige"
               />
@@ -800,7 +896,7 @@ const AdminProductFormPage = () => {
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/*"
+              accept="image/jpeg,image/png,image/webp,image/avif"
               multiple
               className="hidden"
               onChange={(e) => {
@@ -811,7 +907,7 @@ const AdminProductFormPage = () => {
             <input
               ref={replaceInputRef}
               type="file"
-              accept="image/*"
+              accept="image/jpeg,image/png,image/webp,image/avif"
               className="hidden"
               onChange={handleReplaceImageFile}
             />
@@ -855,7 +951,7 @@ const AdminProductFormPage = () => {
             Drag & drop product photos here, or click to browse
           </p>
           <p className="text-xs text-muted-mocha mt-1">
-            Supports JPG, PNG, WebP (up to 5 MB per image)
+            Supports JPG, PNG, WebP, AVIF (up to 50 MB per image)
           </p>
         </div>
 
@@ -1253,6 +1349,42 @@ const AdminProductFormPage = () => {
                         </option>
                       ))}
                     </select>
+                  ) : attr.type === 'multiselect' ? (
+                    <div className="flex flex-wrap gap-1.5 mt-1">
+                      {(attr.options || []).map((opt) => {
+                        const selected = Array.isArray(attributes[attr.key])
+                          ? attributes[attr.key]
+                          : [];
+                        const active = selected.includes(opt);
+                        return (
+                          <button
+                            key={opt}
+                            type="button"
+                            onClick={() =>
+                              setAttributes((prev) => {
+                                const current = Array.isArray(prev[attr.key])
+                                  ? prev[attr.key]
+                                  : [];
+                                const next = current.includes(opt)
+                                  ? current.filter((item) => item !== opt)
+                                  : [...current, opt];
+                                return {
+                                  ...prev,
+                                  [attr.key]: next,
+                                };
+                              })
+                            }
+                            className={`rounded-full border px-3 py-1 text-xs transition-colors ${
+                              active
+                                ? 'border-deep-chocolate bg-deep-chocolate text-warm-ivory font-medium'
+                                : 'border-soft-sand text-muted-mocha hover:border-deep-chocolate'
+                            }`}
+                          >
+                            {opt}
+                          </button>
+                        );
+                      })}
+                    </div>
                   ) : attr.type === 'boolean' ? (
                     <label className="inline-flex items-center gap-2 text-sm text-muted-mocha mt-1">
                       <input

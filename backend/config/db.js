@@ -1,4 +1,7 @@
 import dns from 'node:dns';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import mongoose from 'mongoose';
 import env from './env.js';
 
@@ -11,6 +14,15 @@ const READY_STATE_LABELS = {
 
 let memoryServer = null;
 let usingInMemoryDb = false;
+let localDbPath = null;
+
+const getLocalDevDbPath = () => {
+  if (process.env.LOCAL_MONGODB_PATH) {
+    return path.resolve(process.env.LOCAL_MONGODB_PATH);
+  }
+  const baseDir = process.env.LOCALAPPDATA || path.join(os.homedir(), '.laaviya');
+  return path.join(baseDir, 'laaviya', 'mongodb');
+};
 
 const isPlaceholderMongoUri = (uri = '') =>
   !uri || /<username>|<password>|<cluster-host>|your_/i.test(uri);
@@ -34,14 +46,27 @@ export const connectDatabase = async () => {
   mongoose.set('strictQuery', true);
   mongoose.set('bufferCommands', false);
 
-  const shouldUseInMemory =
+  const forceEphemeral = process.env.USE_IN_MEMORY_DB === 'true';
+  const shouldUseLocalDevDb =
     env.nodeEnv !== 'production' &&
-    (process.env.USE_IN_MEMORY_DB === 'true' || isPlaceholderMongoUri(env.mongoUri));
+    (forceEphemeral || isPlaceholderMongoUri(env.mongoUri));
 
-  if (shouldUseInMemory) {
+  if (shouldUseLocalDevDb) {
     const { MongoMemoryServer } = await import('mongodb-memory-server');
     if (!memoryServer) {
-      memoryServer = await MongoMemoryServer.create();
+      if (forceEphemeral) {
+        localDbPath = null;
+        memoryServer = await MongoMemoryServer.create();
+      } else {
+        localDbPath = getLocalDevDbPath();
+        fs.mkdirSync(localDbPath, { recursive: true });
+        memoryServer = await MongoMemoryServer.create({
+          instance: {
+            dbPath: localDbPath,
+            storageEngine: 'wiredTiger',
+          },
+        });
+      }
     }
     usingInMemoryDb = true;
 
@@ -51,6 +76,7 @@ export const connectDatabase = async () => {
   }
 
   usingInMemoryDb = false;
+  localDbPath = null;
   ensureSrvDnsFallback();
 
   const connection = await mongoose.connect(env.mongoUri, {
@@ -67,15 +93,21 @@ export const connectDatabase = async () => {
 export const isUsingInMemoryDatabase = () => usingInMemoryDb;
 
 /**
- * Closes Mongoose and stops the in-memory MongoDB instance if running.
+ * Returns the persistent local dev MongoDB path, or null when ephemeral/remote.
+ */
+export const getLocalDatabasePath = () => localDbPath;
+
+/**
+ * Closes Mongoose and stops the local MongoDB instance if running (preserving disk data).
  */
 export const disconnectDatabase = async () => {
   await mongoose.connection.close().catch(() => null);
   if (memoryServer) {
-    await memoryServer.stop().catch(() => null);
+    await memoryServer.stop({ doCleanup: false }).catch(() => null);
     memoryServer = null;
   }
   usingInMemoryDb = false;
+  localDbPath = null;
 };
 
 /**
@@ -89,6 +121,7 @@ export const getDatabaseStatus = () => {
     readyState,
     database: mongoose.connection.name || env.mongoDbName,
     host: mongoose.connection.host || null,
-    inMemory: usingInMemoryDb,
+    inMemory: usingInMemoryDb && !localDbPath,
+    persistentLocal: Boolean(localDbPath),
   };
 };

@@ -3,6 +3,7 @@ import env from './config/env.js';
 import {
   connectDatabase,
   disconnectDatabase,
+  getLocalDatabasePath,
   isUsingInMemoryDatabase,
 } from './config/db.js';
 import {
@@ -16,13 +17,20 @@ const startServer = async () => {
   try {
     const dbConnection = await connectDatabase();
     if (isUsingInMemoryDatabase()) {
-      console.warn(
-        '[LAAVIYA] MONGODB_URI is not configured; using in-memory MongoDB for development.'
-      );
+      const localPath = getLocalDatabasePath();
+      if (localPath) {
+        console.log(
+          `[LAAVIYA] MONGODB_URI is not configured; using persistent local MongoDB at ${localPath}`
+        );
+      } else {
+        console.warn(
+          '[LAAVIYA] MONGODB_URI is not configured; using in-memory MongoDB for development.'
+        );
+      }
       const seeded = await seedDemoDataIfEmpty();
       if (seeded) {
         console.log(
-          '[LAAVIYA] [DEMO DATA] Seeded initial in-memory categories, products, and coupon.'
+          '[LAAVIYA] [DEMO DATA] Seeded initial categories, products, and coupon.'
         );
       }
       const devAdmin = await seedDevAdminAndOrdersIfEmpty();

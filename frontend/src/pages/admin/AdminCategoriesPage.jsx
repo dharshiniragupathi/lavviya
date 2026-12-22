@@ -11,7 +11,6 @@ import toast from 'react-hot-toast';
 import { Link } from 'react-router-dom';
 import { Btn, EmptyState, ErrorMessage, SafeImage } from '../../components/ui';
 import {
-  createAdminCategory,
   getAdminCategories,
   getAdminProducts,
   updateAdminCategory,
@@ -21,17 +20,6 @@ const AdminCategoriesPage = () => {
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-
-  // Modal state for Add / Edit category
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editingCategory, setEditingCategory] = useState(null);
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  const [displayOrder, setDisplayOrder] = useState('0');
-  const [isActive, setIsActive] = useState(true);
-  const [imageFile, setImageFile] = useState(null);
-  const [imagePreview, setImagePreview] = useState('');
-  const [saving, setSaving] = useState(false);
 
   // View category products modal
   const [viewingCategory, setViewingCategory] = useState(null);
@@ -54,63 +42,6 @@ const AdminCategoriesPage = () => {
   useEffect(() => {
     loadCategories();
   }, [loadCategories]);
-
-  const openCreateModal = () => {
-    setEditingCategory(null);
-    setName('');
-    setDescription('');
-    setDisplayOrder(String(categories.length + 1));
-    setIsActive(true);
-    setImageFile(null);
-    setImagePreview('');
-    setModalOpen(true);
-  };
-
-  const openEditModal = (cat) => {
-    setEditingCategory(cat);
-    setName(cat.name || '');
-    setDescription(cat.description || '');
-    setDisplayOrder(String(cat.displayOrder ?? 0));
-    setIsActive(cat.isActive !== false);
-    setImageFile(null);
-    setImagePreview(cat.image?.thumbnailUrl || cat.image?.url || '');
-    setModalOpen(true);
-  };
-
-  const handleSaveCategory = async (e) => {
-    e.preventDefault();
-    if (name.trim().length < 2) {
-      toast.error('Category name must be at least 2 characters');
-      return;
-    }
-
-    setSaving(true);
-    try {
-      const formData = new FormData();
-      formData.append('name', name.trim());
-      formData.append('description', description.trim());
-      formData.append('displayOrder', String(Number(displayOrder) || 0));
-      formData.append('isActive', String(isActive));
-      if (imageFile) {
-        formData.append('image', imageFile);
-      }
-
-      if (editingCategory) {
-        await updateAdminCategory(editingCategory._id, formData);
-        toast.success(`Updated "${name.trim()}"`);
-      } else {
-        await createAdminCategory(formData);
-        toast.success(`Created category "${name.trim()}"`);
-      }
-
-      setModalOpen(false);
-      loadCategories();
-    } catch (err) {
-      toast.error(err.message);
-    } finally {
-      setSaving(false);
-    }
-  };
 
   const handleToggleActive = async (cat) => {
     try {
@@ -155,9 +86,11 @@ const AdminCategoriesPage = () => {
             Categories
           </h1>
         </div>
-        <Btn onClick={openCreateModal}>
-          <Plus size={14} /> Add Category
-        </Btn>
+        <Link to="/admin/categories/new">
+          <Btn>
+            <Plus size={14} /> Add Category
+          </Btn>
+        </Link>
       </div>
 
       {error && <ErrorMessage message={error} />}
@@ -173,7 +106,11 @@ const AdminCategoriesPage = () => {
           <EmptyState
             title="No categories yet"
             description="Create your first product category to organize the collection."
-            action={<Btn onClick={openCreateModal}>Add Category</Btn>}
+            action={
+              <Link to="/admin/categories/new">
+                <Btn>Add Category</Btn>
+              </Link>
+            }
           />
         </div>
       ) : (
@@ -241,6 +178,11 @@ const AdminCategoriesPage = () => {
                   <span className="rounded-full bg-warm-ivory border border-soft-sand px-3 py-1 text-muted-mocha">
                     Order #{cat.displayOrder ?? 0}
                   </span>
+                  {cat.attributeSchema?.length > 0 && (
+                    <span className="rounded-full bg-champagne-beige/30 px-3 py-1 text-deep-chocolate">
+                      {cat.attributeSchema.length} attributes
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -253,142 +195,15 @@ const AdminCategoriesPage = () => {
                   <FolderOpen size={14} /> View Products
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => openEditModal(cat)}
+                <Link
+                  to={`/admin/categories/${cat._id}/edit`}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-soft-sand px-3 py-1.5 text-xs text-deep-chocolate hover:border-deep-chocolate"
                 >
                   <Edit3 size={12} /> Edit
-                </button>
+                </Link>
               </div>
             </div>
           ))}
-        </div>
-      )}
-
-      {/* Add / Edit Category Modal */}
-      {modalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div
-            className="absolute inset-0 bg-deep-chocolate/50"
-            onClick={() => !saving && setModalOpen(false)}
-          />
-          <form
-            onSubmit={handleSaveCategory}
-            className="relative w-full max-w-lg rounded-2xl border border-soft-sand bg-warm-ivory p-6 shadow-2xl max-h-[90vh] overflow-y-auto space-y-4"
-          >
-            <button
-              type="button"
-              onClick={() => setModalOpen(false)}
-              className="absolute right-4 top-4 text-muted-mocha hover:text-deep-chocolate"
-            >
-              <X size={18} />
-            </button>
-
-            <h2 className="font-display text-2xl text-deep-chocolate">
-              {editingCategory ? 'Edit Category' : 'Add New Category'}
-            </h2>
-
-            <div>
-              <label className="block text-xs uppercase tracking-widest text-muted-mocha mb-1.5">
-                Category Name *
-              </label>
-              <input
-                type="text"
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="e.g., Festive Anarkalis"
-                className="w-full rounded-xl border border-soft-sand bg-white px-4 py-2.5 text-sm outline-none focus:border-champagne-beige"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs uppercase tracking-widest text-muted-mocha mb-1.5">
-                Description
-              </label>
-              <textarea
-                rows={3}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Short editorial description shown on storefront…"
-                className="w-full rounded-xl border border-soft-sand bg-white px-4 py-2.5 text-sm outline-none focus:border-champagne-beige"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-4 items-center">
-              <div>
-                <label className="block text-xs uppercase tracking-widest text-muted-mocha mb-1.5">
-                  Display Order
-                </label>
-                <input
-                  type="number"
-                  value={displayOrder}
-                  onChange={(e) => setDisplayOrder(e.target.value)}
-                  className="w-full rounded-xl border border-soft-sand bg-white px-3.5 py-2 text-sm outline-none focus:border-champagne-beige"
-                />
-              </div>
-
-              <label className="inline-flex items-center gap-2 text-sm text-deep-chocolate pt-5">
-                <input
-                  type="checkbox"
-                  checked={isActive}
-                  onChange={(e) => setIsActive(e.target.checked)}
-                  className="h-4 w-4 accent-deep-chocolate"
-                />
-                Active on Storefront
-              </label>
-            </div>
-
-            <div>
-              <label className="block text-xs uppercase tracking-widest text-muted-mocha mb-1.5">
-                Category Image (Optional)
-              </label>
-              <div className="flex items-center gap-4">
-                {imagePreview && (
-                  <SafeImage
-                    src={imagePreview}
-                    alt="Category preview"
-                    className="h-16 w-16 rounded-xl object-cover border border-soft-sand"
-                  />
-                )}
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) {
-                      setImageFile(file);
-                      setImagePreview(URL.createObjectURL(file));
-                    }
-                  }}
-                  className="text-xs text-muted-mocha"
-                />
-              </div>
-            </div>
-
-            <div className="pt-2 flex justify-end gap-3">
-              <Btn
-                type="button"
-                variant="secondary"
-                onClick={() => setModalOpen(false)}
-                disabled={saving}
-              >
-                Cancel
-              </Btn>
-              <Btn type="submit" disabled={saving}>
-                {saving
-                  ? 'Saving…'
-                  : editingCategory
-                    ? 'Save Category'
-                    : 'Create Category'}
-              </Btn>
-            </div>
-          </form>
         </div>
       )}
 

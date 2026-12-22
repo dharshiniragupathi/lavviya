@@ -32,7 +32,7 @@ export const errorHandler = (err, _req, res, _next) => {
     statusCode = 400;
     message =
       err.code === 'LIMIT_FILE_SIZE'
-        ? 'Uploaded file exceeds the 5MB size limit'
+        ? 'Uploaded file exceeds the 50MB size limit'
         : err.message;
   }
 

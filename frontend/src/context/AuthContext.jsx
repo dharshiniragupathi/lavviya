@@ -9,6 +9,14 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    const handleAuthExpired = () => {
+      setUser(null);
+    };
+    window.addEventListener('laaviya:auth-expired', handleAuthExpired);
+    return () => window.removeEventListener('laaviya:auth-expired', handleAuthExpired);
+  }, []);
+
+  useEffect(() => {
     const token = localStorage.getItem('laaviya_token');
     if (!token) { setLoading(false); return; }
     getMe()

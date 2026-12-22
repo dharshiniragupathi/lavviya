@@ -14,7 +14,12 @@ apiClient.interceptors.request.use((config) => {
     config.headers.Authorization = `Bearer ${token}`;
   }
   if (config.data instanceof FormData) {
-    delete config.headers['Content-Type'];
+    if (typeof config.headers.delete === 'function') {
+      config.headers.delete('Content-Type');
+    } else {
+      delete config.headers['Content-Type'];
+    }
+    config.timeout = Math.max(config.timeout || 0, 120000);
   }
   return config;
 });
@@ -22,6 +27,15 @@ apiClient.interceptors.request.use((config) => {
 apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
+    const status = error.response?.status;
+    const url = error.config?.url || '';
+    const isAuthRoute = url.includes('/auth/login') || url.includes('/auth/register');
+
+    if (status === 401 && !isAuthRoute && localStorage.getItem('laaviya_token')) {
+      localStorage.removeItem('laaviya_token');
+      window.dispatchEvent(new Event('laaviya:auth-expired'));
+    }
+
     const message =
       error.response?.data?.message ||
       error.message ||
