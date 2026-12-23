@@ -138,6 +138,7 @@ const AdminProductFormPage = () => {
   const [images, setImages] = useState([]);
   const fileInputRef = useRef(null);
   const replaceInputRef = useRef(null);
+  const colourNameInputRef = useRef(null);
   const [replaceIndex, setReplaceIndex] = useState(null);
 
   // Track newly uploaded publicIds during this session so abandoned uploads get cleaned up
@@ -282,6 +283,18 @@ const AdminProductFormPage = () => {
     const colourCodes = buildColourCodeMap(selectedColours);
     const seenVariantSkus = new Set();
 
+    // Reserve existing variant SKUs first so newly added colours never collide with them
+    selectedColours.forEach((colour) => {
+      selectedSizes.forEach((size) => {
+        const key = buildVariantKey(size, colour.name);
+        const existingSku = variantMap[key]?.sku;
+        if (existingSku) {
+          seenVariantSkus.add(String(existingSku).trim().toUpperCase());
+        }
+      });
+    });
+
+    const assignedSkus = new Set();
     selectedColours.forEach((colour) => {
       const colourCode =
         colourCodes.get(String(colour.name || '').trim().toLowerCase()) ||
@@ -290,15 +303,19 @@ const AdminProductFormPage = () => {
       selectedSizes.forEach((size) => {
         const key = buildVariantKey(size, colour.name);
         const existing = variantMap[key];
-        let candidateSku =
-          existing?.sku ||
-          `${baseSku}-${slugCode(size)}-${colourCode}`;
+        let candidateSku = existing?.sku
+          ? String(existing.sku).trim().toUpperCase()
+          : `${baseSku}-${slugCode(size)}-${colourCode}`;
         let counter = 2;
-        while (seenVariantSkus.has(candidateSku.toUpperCase())) {
+        while (
+          assignedSkus.has(candidateSku) ||
+          (!existing?.sku && seenVariantSkus.has(candidateSku))
+        ) {
           candidateSku = `${baseSku}-${slugCode(size)}-${colourCode}${counter}`;
           counter += 1;
         }
-        seenVariantSkus.add(candidateSku.toUpperCase());
+        assignedSkus.add(candidateSku);
+        seenVariantSkus.add(candidateSku);
 
         rows.push({
           key,
@@ -380,18 +397,38 @@ const AdminProductFormPage = () => {
 
   const handleAddCustomColour = () => {
     const trimmed = newColourName.trim();
-    if (!trimmed) return;
-    if (
-      !selectedColours.some(
-        (c) => c.name.toLowerCase() === trimmed.toLowerCase()
-      )
-    ) {
-      setSelectedColours((prev) => [
-        ...prev,
-        { name: trimmed, hex: newColourHex || '#301A0D' },
-      ]);
+    const hex = /^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/.test(newColourHex)
+      ? newColourHex
+      : '#301A0D';
+
+    if (!trimmed) {
+      toast.error('Enter a colour name (e.g., Sage Olive) before adding');
+      colourNameInputRef.current?.focus();
+      return;
+    }
+
+    const existingIndex = selectedColours.findIndex(
+      (c) => c.name.toLowerCase() === trimmed.toLowerCase()
+    );
+
+    if (existingIndex !== -1) {
+      setSelectedColours((prev) =>
+        prev.map((c, idx) => (idx === existingIndex ? { ...c, hex } : c))
+      );
+      toast.success(`Updated swatch for "${selectedColours[existingIndex].name}"`);
+    } else {
+      setSelectedColours((prev) => [...prev, { name: trimmed, hex }]);
+      toast.success(`Added colour "${trimmed}"`);
     }
     setNewColourName('');
+  };
+
+  const handleUpdateColourHex = (colourName, hex) => {
+    setSelectedColours((prev) =>
+      prev.map((c) =>
+        c.name.toLowerCase() === colourName.toLowerCase() ? { ...c, hex } : c
+      )
+    );
   };
 
   const showFormError = (message) => {
@@ -602,7 +639,52 @@ const AdminProductFormPage = () => {
       showFormError('Please select a category');
       return;
     }
-    if (variantRows.length === 0) {
+    // Auto-include any custom colour typed in the input even if user forgot to click "+ Add Colour"
+    const pendingColourName = newColourName.trim();
+    const pendingColourHex = /^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/.test(newColourHex)
+      ? newColourHex
+      : '#301A0D';
+    let effectiveColours = selectedColours;
+    let effectiveVariantRows = variantRows;
+
+    if (
+      pendingColourName &&
+      !selectedColours.some(
+        (c) => c.name.toLowerCase() === pendingColourName.toLowerCase()
+      )
+    ) {
+      const pendingColour = { name: pendingColourName, hex: pendingColourHex };
+      effectiveColours = [...selectedColours, pendingColour];
+      const baseSku = (sku || `LAA-PROD-${skuSuffix}`).trim().toUpperCase();
+      const colourCodes = buildColourCodeMap(effectiveColours);
+      const colourCode =
+        colourCodes.get(pendingColourName.toLowerCase()) ||
+        slugCode(pendingColourName);
+      const usedSkus = new Set(
+        variantRows.map((row) => row.sku.trim().toUpperCase())
+      );
+      const extraRows = selectedSizes.map((size) => {
+        let candidateSku = `${baseSku}-${slugCode(size)}-${colourCode}`;
+        let counter = 2;
+        while (usedSkus.has(candidateSku)) {
+          candidateSku = `${baseSku}-${slugCode(size)}-${colourCode}${counter}`;
+          counter += 1;
+        }
+        usedSkus.add(candidateSku);
+        return {
+          key: buildVariantKey(size, pendingColourName),
+          size,
+          colour: pendingColour,
+          sku: candidateSku,
+          stockQuantity: Number(bulkStock) >= 0 ? Math.floor(Number(bulkStock) || 0) : 10,
+          priceOverride: '',
+          isActive: true,
+        };
+      });
+      effectiveVariantRows = [...variantRows, ...extraRows];
+    }
+
+    if (effectiveVariantRows.length === 0) {
       showFormError('Select at least one size and one colour to generate variants');
       return;
     }
@@ -617,7 +699,7 @@ const AdminProductFormPage = () => {
       return;
     }
 
-    for (const row of variantRows) {
+    for (const row of effectiveVariantRows) {
       const qty = Number(row.stockQuantity);
       if (!Number.isInteger(qty) || qty < 0) {
         showFormError(`Stock quantity for ${row.sku} must be a whole number >= 0`);
@@ -656,8 +738,8 @@ const AdminProductFormPage = () => {
         sellingPrice: sellingNum,
         originalPrice: originalNum,
         sizes: selectedSizes,
-        colours: selectedColours,
-        variants: variantRows.map((row) => ({
+        colours: effectiveColours,
+        variants: effectiveVariantRows.map((row) => ({
           sku: row.sku.trim().toUpperCase(),
           size: row.size,
           colour: row.colour,
@@ -1077,6 +1159,12 @@ const AdminProductFormPage = () => {
                 type="text"
                 value={customSize}
                 onChange={(e) => setCustomSize(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddCustomSize();
+                  }
+                }}
                 placeholder="Custom size"
                 className="w-28 rounded-full border border-soft-sand px-3 py-1.5 text-xs outline-none focus:border-champagne-beige"
               />
@@ -1127,12 +1215,21 @@ const AdminProductFormPage = () => {
               type="color"
               value={newColourHex}
               onChange={(e) => setNewColourHex(e.target.value)}
+              aria-label="Pick custom colour swatch"
+              title="Pick colour swatch"
               className="h-9 w-11 rounded-lg border border-soft-sand bg-white p-1 cursor-pointer"
             />
             <input
+              ref={colourNameInputRef}
               type="text"
               value={newColourName}
               onChange={(e) => setNewColourName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleAddCustomColour();
+                }
+              }}
               placeholder="Custom colour name (e.g., Sage Olive)"
               className="w-64 rounded-xl border border-soft-sand px-3 py-2 text-xs outline-none focus:border-champagne-beige"
             />
@@ -1144,6 +1241,9 @@ const AdminProductFormPage = () => {
               <Plus size={13} /> Add Colour
             </button>
           </div>
+          <p className="mt-1.5 text-[11px] text-muted-mocha">
+            Pick a swatch, type a colour name, and press Enter or click Add Colour. Click a selected chip&apos;s dot to tweak its shade.
+          </p>
 
           {selectedColours.length > 0 && (
             <div className="mt-3 flex flex-wrap gap-2">
@@ -1152,10 +1252,21 @@ const AdminProductFormPage = () => {
                   key={c.name}
                   className="inline-flex items-center gap-2 rounded-full bg-warm-ivory border border-soft-sand px-3 py-1 text-xs text-deep-chocolate"
                 >
-                  <span
-                    className="h-3 w-3 rounded-full border border-deep-chocolate/20"
+                  <label
+                    className="relative h-3.5 w-3.5 rounded-full border border-deep-chocolate/20 cursor-pointer overflow-hidden flex-shrink-0"
                     style={{ backgroundColor: c.hex }}
-                  />
+                    title={`Change swatch for ${c.name}`}
+                  >
+                    <input
+                      type="color"
+                      value={c.hex || '#301A0D'}
+                      onChange={(e) =>
+                        handleUpdateColourHex(c.name, e.target.value)
+                      }
+                      aria-label={`Change swatch for ${c.name}`}
+                      className="sr-only"
+                    />
+                  </label>
                   {c.name}
                   <button
                     type="button"
@@ -1165,6 +1276,7 @@ const AdminProductFormPage = () => {
                       )
                     }
                     className="text-muted-mocha hover:text-deep-chocolate"
+                    aria-label={`Remove colour ${c.name}`}
                   >
                     <X size={12} />
                   </button>
@@ -1446,6 +1558,12 @@ const AdminProductFormPage = () => {
               type="text"
               value={newCareLine}
               onChange={(e) => setNewCareLine(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleAddCareLine();
+                }
+              }}
               placeholder="Add custom care instruction…"
               className="flex-1 rounded-xl border border-soft-sand px-3.5 py-2 text-sm outline-none focus:border-champagne-beige"
             />
