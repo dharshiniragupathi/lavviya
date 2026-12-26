@@ -15,6 +15,15 @@ const READY_STATE_LABELS = {
 let memoryServer = null;
 let usingInMemoryDb = false;
 let localDbPath = null;
+let reconnectPromise = null;
+
+const isSrvDnsError = (error) => {
+  const msg = String(error?.message || '');
+  return (
+    /querySrv|ENOTFOUND|EREFUSED|ESERVFAIL|ETIMEOUT/i.test(msg) ||
+    ['ENOTFOUND', 'EREFUSED', 'ESERVFAIL', 'ETIMEOUT'].includes(error?.code)
+  );
+};
 
 const getLocalDevDbPath = () => {
   if (process.env.LOCAL_MONGODB_PATH) {
@@ -79,12 +88,45 @@ export const connectDatabase = async () => {
   localDbPath = null;
   ensureSrvDnsFallback();
 
-  const connection = await mongoose.connect(env.mongoUri, {
-    dbName: env.mongoDbName,
-    serverSelectionTimeoutMS: 10000,
-  });
+  try {
+    const connection = await mongoose.connect(env.mongoUri, {
+      dbName: env.mongoDbName,
+      serverSelectionTimeoutMS: 10000,
+    });
+    return connection;
+  } catch (error) {
+    if (!isSrvDnsError(error)) {
+      throw error;
+    }
 
-  return connection;
+    // Retry once with public DNS resolvers when an ISP/router blocks SRV lookups
+    dns.setServers(['8.8.8.8', '1.1.1.1']);
+    const connection = await mongoose.connect(env.mongoUri, {
+      dbName: env.mongoDbName,
+      serverSelectionTimeoutMS: 10000,
+    });
+    return connection;
+  }
+};
+
+/**
+ * Ensures an active MongoDB connection, attempting a single-flight reconnect if needed.
+ */
+export const ensureDatabaseConnected = async () => {
+  if (mongoose.connection.readyState === 1) {
+    return true;
+  }
+
+  if (!reconnectPromise) {
+    reconnectPromise = connectDatabase()
+      .then(() => mongoose.connection.readyState === 1)
+      .catch(() => false)
+      .finally(() => {
+        reconnectPromise = null;
+      });
+  }
+
+  return reconnectPromise;
 };
 
 /**
