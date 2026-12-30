@@ -8,6 +8,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { trackInitiateCheckout } from '../utils/metaPixel';
 import toast from 'react-hot-toast';
 import { Link, useNavigate } from 'react-router-dom';
 import {
@@ -79,6 +80,14 @@ const CheckoutPage = () => {
   const [localCouponErr, setLocalCouponErr] = useState('');
 
   const [preparedOrder, setPreparedOrder] = useState(null);
+  const checkoutTrackedRef = useRef(false);
+
+  useEffect(() => {
+    if (!checkoutTrackedRef.current && items.length > 0 && !preparedOrder) {
+      checkoutTrackedRef.current = true;
+      trackInitiateCheckout(items, subtotal);
+    }
+  }, [items, subtotal, preparedOrder]);
   const [releasing, setReleasing] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(0);
 

@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight, Minus, Plus, Shield, Truck, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { trackViewContent } from '../utils/metaPixel';
 import { ProductCard } from '../components/ProductCard';
 import { ProductGridSkeleton } from '../components/Skeletons';
 import { Btn, ErrorMessage, SafeImage } from '../components/ui';
@@ -56,6 +57,14 @@ const ProductDetailPage = () => {
   const navigate = useNavigate();
   const { product, loading, error } = useProduct(slug);
   const { addItem } = useCart();
+  const trackedProductId = useRef(null);
+
+  useEffect(() => {
+    if (product?._id && trackedProductId.current !== product._id) {
+      trackedProductId.current = product._id;
+      trackViewContent(product);
+    }
+  }, [product]);
 
   const [selectedSize, setSelectedSize] = useState(null);
   const [selectedColour, setSelectedColour] = useState(null);

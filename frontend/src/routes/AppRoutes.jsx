@@ -1,4 +1,6 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { useEffect } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { initMetaPixel, trackPageView } from '../utils/metaPixel';
 import { AdminLayout } from '../components/admin/AdminLayout';
 import { AdminRoute } from '../components/admin/AdminRoute';
 import { MainLayout } from '../layouts/MainLayout';
@@ -26,8 +28,20 @@ import ProductDetailPage from '../pages/ProductDetailPage';
 import RegisterPage from '../pages/RegisterPage';
 import ShopPage from '../pages/ShopPage';
 
+const MetaPixelTracker = () => {
+  const { pathname, search } = useLocation();
+
+  useEffect(() => {
+    initMetaPixel();
+    trackPageView(`${pathname}${search}`);
+  }, [pathname, search]);
+
+  return null;
+};
+
 export const AppRoutes = () => (
   <BrowserRouter>
+    <MetaPixelTracker />
     <Routes>
       <Route path="/admin/login" element={<AdminLoginPage />} />
 

@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react';
 import toast from 'react-hot-toast';
+import { trackAddToCart } from '../utils/metaPixel';
 import {
   addServerCartItem,
   applyServerCartCoupon,
@@ -174,6 +175,7 @@ export const CartProvider = ({ children }) => {
   const addItem = useCallback(
     async (product, variant, qty = 1) => {
       if (!product || !variant) return;
+      trackAddToCart(product, variant, qty);
 
       if (user) {
         try {

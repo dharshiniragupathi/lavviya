@@ -17,6 +17,11 @@ const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
   port: Number(process.env.PORT) || 5000,
   clientOrigins: parseOrigins(process.env.CLIENT_URL),
+  publicSiteUrl: (
+    process.env.PUBLIC_SITE_URL ||
+    parseOrigins(process.env.CLIENT_URL)[0] ||
+    'https://laaviya.com'
+  ).replace(/\/+$/, ''),
   mongoUri: process.env.MONGODB_URI || '',
   mongoDbName: process.env.MONGODB_DB_NAME || 'laaviya',
   jwtSecret: process.env.JWT_SECRET || '',
