@@ -459,8 +459,8 @@ const AdminCategoryFormPage = () => {
       );
       return;
     }
-    if (file.size > 50 * 1024 * 1024) {
-      toast.error('Image must be smaller than 50 MB');
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error('Image must be smaller than 10 MB');
       return;
     }
     if (objectUrlRef.current) {
@@ -895,7 +895,7 @@ const AdminCategoryFormPage = () => {
               Drag &amp; drop a cover photograph here, or click to browse
             </p>
             <p className="text-xs text-muted-mocha mt-1">
-              Supports JPG, PNG, WebP, AVIF (up to 50 MB). Saved automatically on publish.
+              Supports JPG, PNG, WebP, AVIF (up to 10 MB). Saved automatically on publish.
             </p>
             {imageFile && (
               <p className="mt-3 inline-block rounded-full bg-emerald-100 px-3 py-1 text-[11px] font-medium text-emerald-800">

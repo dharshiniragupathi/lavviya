@@ -16,6 +16,9 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 export const getProducts = asyncHandler(async (req, res) => {
   const isAdmin = req.user?.role === 'admin';
   const data = await listProducts(req.query, isAdmin);
+  if (!isAdmin) {
+    res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
+  }
 
   res.status(200).json({
     success: true,
@@ -26,6 +29,9 @@ export const getProducts = asyncHandler(async (req, res) => {
 export const getProductDetails = asyncHandler(async (req, res) => {
   const isAdmin = req.user?.role === 'admin';
   const product = await getProductBySlug(req.params.slug, isAdmin);
+  if (!isAdmin) {
+    res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
+  }
 
   res.status(200).json({
     success: true,

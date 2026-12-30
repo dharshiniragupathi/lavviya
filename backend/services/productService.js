@@ -128,7 +128,7 @@ export const listProducts = async (query = {}, isAdmin = false) => {
     filter.sellingPrice = priceFilter;
   }
 
-  const searchTerm = (query.search || query.q || '').trim();
+  const searchTerm = (query.search || query.q || '').trim().slice(0, 100);
   if (searchTerm) {
     const regex = new RegExp(escapeRegex(searchTerm), 'i');
     filter.$or = [

@@ -92,6 +92,9 @@ export const connectDatabase = async () => {
     const connection = await mongoose.connect(env.mongoUri, {
       dbName: env.mongoDbName,
       serverSelectionTimeoutMS: 10000,
+      maxPoolSize: 20,
+      minPoolSize: 2,
+      socketTimeoutMS: 45000,
     });
     return connection;
   } catch (error) {
@@ -104,6 +107,9 @@ export const connectDatabase = async () => {
     const connection = await mongoose.connect(env.mongoUri, {
       dbName: env.mongoDbName,
       serverSelectionTimeoutMS: 10000,
+      maxPoolSize: 20,
+      minPoolSize: 2,
+      socketTimeoutMS: 45000,
     });
     return connection;
   }

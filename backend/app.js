@@ -8,6 +8,10 @@ import { configureCloudinary } from './config/cloudinary.js';
 import apiRoutes from './routes/index.js';
 import { notFound } from './middleware/notFound.js';
 import { errorHandler } from './middleware/errorHandler.js';
+import {
+  globalApiLimiter,
+  sanitizeMongoInput,
+} from './middleware/securityMiddleware.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -16,6 +20,8 @@ validateEnv();
 configureCloudinary();
 
 const app = express();
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
 
 app.use(
   helmet({
@@ -50,7 +56,8 @@ app.use(
   })
 );
 app.use(express.json({ limit: '2mb' }));
-app.use(express.urlencoded({ extended: true }));
+app.use(express.urlencoded({ extended: true, limit: '2mb' }));
+app.use(sanitizeMongoInput);
 app.use('/uploads', express.static(path.resolve(__dirname, 'uploads')));
 
 app.get('/', (_req, res) => {
@@ -62,8 +69,8 @@ app.get('/', (_req, res) => {
   });
 });
 
-app.use('/api/v1', apiRoutes);
-app.use('/api', apiRoutes);
+app.use('/api/v1', globalApiLimiter, apiRoutes);
+app.use('/api', globalApiLimiter, apiRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

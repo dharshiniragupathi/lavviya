@@ -449,8 +449,8 @@ const AdminProductFormPage = () => {
         );
         continue;
       }
-      if (file.size > 50 * 1024 * 1024) {
-        toast.error(`Skipped "${file.name}" — image must be smaller than 50 MB.`);
+      if (file.size > 10 * 1024 * 1024) {
+        toast.error(`Skipped "${file.name}" — image must be smaller than 10 MB.`);
         continue;
       }
       selected.push(file);
@@ -1033,7 +1033,7 @@ const AdminProductFormPage = () => {
             Drag & drop product photos here, or click to browse
           </p>
           <p className="text-xs text-muted-mocha mt-1">
-            Supports JPG, PNG, WebP, AVIF (up to 50 MB per image)
+            Supports JPG, PNG, WebP, AVIF (up to 10 MB per image)
           </p>
         </div>
 

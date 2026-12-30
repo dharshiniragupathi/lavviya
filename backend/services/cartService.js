@@ -9,6 +9,17 @@ export const FREE_SHIPPING_THRESHOLD = 2000;
 export const STANDARD_SHIPPING_FEE = 150;
 export const MAX_ITEM_QUANTITY = 20;
 
+const parseStrictQuantity = (rawQty, fieldLabel = 'Quantity') => {
+  const num = Number(rawQty);
+  if (!Number.isInteger(num) || num < 1 || num > MAX_ITEM_QUANTITY) {
+    throw new ApiError(
+      400,
+      `${fieldLabel} must be a whole number between 1 and ${MAX_ITEM_QUANTITY}`
+    );
+  }
+  return num;
+};
+
 export const computeShippingAmount = (subtotal) => {
   if (subtotal <= 0) return 0;
   return subtotal >= FREE_SHIPPING_THRESHOLD ? 0 : STANDARD_SHIPPING_FEE;
@@ -48,10 +59,10 @@ export const validateCartItems = async (
   for (const raw of safeInput) {
     const pid = String(raw?.productId || raw?.product || '');
     const sku = String(raw?.variantSku || '').trim().toUpperCase();
-    const requestedQty = Math.max(
-      1,
-      Math.min(MAX_ITEM_QUANTITY, parseInt(raw?.quantity || 1, 10) || 1)
-    );
+    const requestedQty =
+      raw?.quantity === undefined
+        ? 1
+        : parseStrictQuantity(raw.quantity, 'Item quantity');
 
     const product = productMap.get(pid);
     if (!product || !product.isActive) {
@@ -215,7 +226,7 @@ export const addItemToUserCart = async (
     throw new ApiError(400, 'productId and variantSku are required');
   }
 
-  const qty = Math.max(1, Math.min(MAX_ITEM_QUANTITY, parseInt(quantity, 10) || 1));
+  const qty = parseStrictQuantity(quantity, 'Quantity');
   const product = await Product.findById(productId).lean();
   if (!product || !product.isActive) {
     throw new ApiError(404, 'Product not found or unavailable');
@@ -306,7 +317,7 @@ export const updateUserCartItem = async (
 
   const nextQty =
     quantity !== undefined
-      ? Math.max(1, Math.min(MAX_ITEM_QUANTITY, parseInt(quantity, 10) || 1))
+      ? parseStrictQuantity(quantity, 'Quantity')
       : currentItem.quantity;
 
   const duplicateIndex =

@@ -17,7 +17,7 @@ export const signAuthToken = (user) =>
       tokenVersion: user.tokenVersion,
     },
     env.jwtSecret,
-    { expiresIn: env.jwtExpiresIn }
+    { algorithm: 'HS256', expiresIn: env.jwtExpiresIn }
   );
 
 /**

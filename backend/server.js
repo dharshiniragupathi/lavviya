@@ -73,6 +73,13 @@ const shutdown = async (signal) => {
 
 process.on('SIGINT', () => shutdown('SIGINT'));
 process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('unhandledRejection', (reason) => {
+  console.error('[LAAVIYA] Unhandled promise rejection:', reason);
+});
+process.on('uncaughtException', (error) => {
+  console.error('[LAAVIYA] Uncaught exception:', error);
+  shutdown('uncaughtException');
+});
 
 startServer();
 

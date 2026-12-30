@@ -31,6 +31,7 @@ import { protect, requireAdmin } from '../middleware/authMiddleware.js';
 import {
   uploadMultipleImages,
   uploadSingleImage,
+  validateImageSignatures,
 } from '../middleware/uploadMiddleware.js';
 import { validateCategoryInput } from '../validators/categoryValidator.js';
 import { validateProductInput } from '../validators/productValidator.js';
@@ -50,12 +51,14 @@ router.patch('/orders/:id/status', patchAdminOrderStatus);
 router.post(
   '/categories',
   uploadSingleImage,
+  validateImageSignatures,
   validateCategoryInput(false),
   createAdminCategory
 );
 router.put(
   '/categories/:id',
   uploadSingleImage,
+  validateImageSignatures,
   validateCategoryInput(true),
   updateAdminCategory
 );
@@ -66,12 +69,14 @@ router.get('/products/:id', getAdminProductById);
 router.post(
   '/products',
   uploadMultipleImages,
+  validateImageSignatures,
   validateProductInput(false),
   createAdminProduct
 );
 router.put(
   '/products/:id',
   uploadMultipleImages,
+  validateImageSignatures,
   validateProductInput(true),
   updateAdminProduct
 );
@@ -82,19 +87,21 @@ router.delete('/products/:id', deleteAdminProduct);
 router.post(
   '/products/:id/images',
   uploadMultipleImages,
+  validateImageSignatures,
   uploadAdminProductImages
 );
 router.put('/products/:id/images/reorder', reorderAdminProductImages);
 router.put(
   '/products/:id/images/replace',
   uploadSingleImage,
+  validateImageSignatures,
   replaceAdminProductImage
 );
 router.delete('/products/:id/images', deleteAdminProductImage);
 
 // Admin Standalone Cloudinary Media Management
-router.post('/media/upload', uploadMultipleImages, uploadAdminMedia);
-router.put('/media/replace', uploadSingleImage, replaceAdminMedia);
+router.post('/media/upload', uploadMultipleImages, validateImageSignatures, uploadAdminMedia);
+router.put('/media/replace', uploadSingleImage, validateImageSignatures, replaceAdminMedia);
 router.delete('/media', deleteAdminMedia);
 
 export default router;

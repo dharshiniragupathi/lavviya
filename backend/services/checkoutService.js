@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import Coupon from '../models/Coupon.js';
 import Order from '../models/Order.js';
 import StockReservation from '../models/StockReservation.js';
 import User from '../models/User.js';
@@ -35,6 +36,12 @@ export const prepareCheckoutOrder = async ({ user = null, body = {} }) => {
     ? String(body.idempotencyKey).trim()
     : null;
 
+  const customerName = String(body.name || user?.name || '').trim();
+  const customerEmail = String(body.email || user?.email || '')
+    .trim()
+    .toLowerCase();
+  const customerPhone = String(body.phone || user?.phone || '').trim();
+
   if (idempotencyKey) {
     const existingOrder = await Order.findOne({
       idempotencyKey,
@@ -43,15 +50,21 @@ export const prepareCheckoutOrder = async ({ user = null, body = {} }) => {
     }).lean();
 
     if (existingOrder) {
+      const sameCustomer =
+        existingOrder.customer && user
+          ? String(existingOrder.customer) === String(user._id)
+          : false;
+      const sameGuestEmail =
+        !existingOrder.customer &&
+        customerEmail &&
+        existingOrder.customerSnapshot?.email === customerEmail;
+
+      if (!sameCustomer && !sameGuestEmail) {
+        throw new ApiError(403, 'Not authorized to access this checkout session');
+      }
       return { order: existingOrder, isDuplicate: true };
     }
   }
-
-  const customerName = String(body.name || user?.name || '').trim();
-  const customerEmail = String(body.email || user?.email || '')
-    .trim()
-    .toLowerCase();
-  const customerPhone = String(body.phone || user?.phone || '').trim();
 
   if (customerName.length < 2) {
     throw new ApiError(400, 'Customer name must be at least 2 characters');
@@ -114,6 +127,7 @@ export const prepareCheckoutOrder = async ({ user = null, body = {} }) => {
 
   const couponCode = body.couponCode ? String(body.couponCode).trim() : null;
   let discount = { code: null, amount: 0 };
+  let reservedCouponCode = null;
   if (couponCode) {
     const couponResult = await validateAndComputeCoupon({
       code: couponCode,
@@ -122,11 +136,42 @@ export const prepareCheckoutOrder = async ({ user = null, body = {} }) => {
       userId: user?._id || null,
       customerEmail,
     });
+
+    // Atomically claim a coupon usage slot to prevent concurrent over-redemption
+    const claimedCoupon = await Coupon.findOneAndUpdate(
+      {
+        code: couponResult.coupon.code,
+        isActive: true,
+        $or: [
+          { usageLimit: null },
+          { usageLimit: { $exists: false } },
+          { $expr: { $lt: ['$usedCount', '$usageLimit'] } },
+        ],
+      },
+      { $inc: { usedCount: 1 } },
+      { new: true }
+    );
+    if (!claimedCoupon) {
+      throw new ApiError(
+        400,
+        `Coupon "${couponResult.coupon.code}" has reached its maximum usage limit`
+      );
+    }
+
+    reservedCouponCode = couponResult.coupon.code;
     discount = {
       code: couponResult.coupon.code,
       amount: couponResult.discountAmount,
     };
   }
+
+  const rollbackCouponSlot = async () => {
+    if (!reservedCouponCode) return;
+    await Coupon.updateOne(
+      { code: reservedCouponCode, usedCount: { $gt: 0 } },
+      { $inc: { usedCount: -1 } }
+    ).catch(() => null);
+  };
 
   const subtotal = validatedCart.subtotal;
   const shippingAmount = validatedCart.shippingAmount;
@@ -178,10 +223,21 @@ export const prepareCheckoutOrder = async ({ user = null, body = {} }) => {
       reservationStatus: 'active',
     });
   } catch (err) {
+    await rollbackCouponSlot();
     if (err.code === 11000 && idempotencyKey) {
       const existing = await Order.findOne({ idempotencyKey }).lean();
       if (existing) {
-        return { order: existing, isDuplicate: true };
+        const sameCustomer =
+          existing.customer && user
+            ? String(existing.customer) === String(user._id)
+            : false;
+        const sameGuestEmail =
+          !existing.customer &&
+          customerEmail &&
+          existing.customerSnapshot?.email === customerEmail;
+        if (sameCustomer || sameGuestEmail) {
+          return { order: existing, isDuplicate: true };
+        }
       }
     }
     throw err;
@@ -199,6 +255,7 @@ export const prepareCheckoutOrder = async ({ user = null, body = {} }) => {
       }))
     );
   } catch (err) {
+    await rollbackCouponSlot();
     await Order.deleteOne({ _id: order._id }).catch(() => null);
     throw err;
   }
@@ -257,6 +314,12 @@ export const abandonPendingCheckoutOrder = async ({
   }
 
   await releaseOrderReservations(order._id, 'released');
+  if (order.reservationStatus === 'active' && order.discount?.code) {
+    await Coupon.updateOne(
+      { code: order.discount.code, usedCount: { $gt: 0 } },
+      { $inc: { usedCount: -1 } }
+    ).catch(() => null);
+  }
   order.reservationStatus = 'released';
   order.orderStatus = 'cancelled';
   await order.save();

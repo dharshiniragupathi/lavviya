@@ -13,6 +13,9 @@ export const getCategories = asyncHandler(async (req, res) => {
   const withCounts = req.query.withCounts === 'true';
 
   const categories = await listCategories({ includeInactive, withCounts });
+  if (!isAdmin && !includeInactive) {
+    res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
+  }
   res.status(200).json({
     success: true,
     count: categories.length,

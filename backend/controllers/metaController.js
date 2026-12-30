@@ -18,7 +18,11 @@ const CSV_HEADERS = [
 ];
 
 const escapeCsvField = (value) => {
-  const str = String(value ?? '').replace(/\r?\n|\r/g, ' ').trim();
+  let str = String(value ?? '').replace(/\r?\n|\r/g, ' ').trim();
+  // Neutralize spreadsheet formula injection (=, +, -, @)
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
   if (str.includes('"') || str.includes(',') || str.includes('\n')) {
     return `"${str.replace(/"/g, '""')}"`;
   }

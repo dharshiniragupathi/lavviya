@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import Coupon from '../models/Coupon.js';
 import Order from '../models/Order.js';
 import StockReservation from '../models/StockReservation.js';
 
@@ -28,19 +29,42 @@ export const releaseExpiredReservations = async () => {
     { $set: { status: 'expired' } }
   );
 
-  await Order.updateMany(
-    {
-      _id: { $in: orderIds },
-      paymentStatus: 'pending',
-      reservationStatus: 'active',
-    },
-    {
-      $set: {
-        reservationStatus: 'expired',
-        orderStatus: 'cancelled',
+  const ordersToExpire = await Order.find({
+    _id: { $in: orderIds },
+    paymentStatus: 'pending',
+    reservationStatus: 'active',
+  })
+    .select('_id discount.code')
+    .lean();
+
+  if (ordersToExpire.length > 0) {
+    await Order.updateMany(
+      {
+        _id: { $in: ordersToExpire.map((o) => o._id) },
+        paymentStatus: 'pending',
+        reservationStatus: 'active',
       },
+      {
+        $set: {
+          reservationStatus: 'expired',
+          orderStatus: 'cancelled',
+        },
+      }
+    );
+
+    const couponCounts = new Map();
+    for (const o of ordersToExpire) {
+      if (o.discount?.code) {
+        couponCounts.set(o.discount.code, (couponCounts.get(o.discount.code) || 0) + 1);
+      }
     }
-  );
+    for (const [code, count] of couponCounts.entries()) {
+      await Coupon.updateOne(
+        { code, usedCount: { $gte: count } },
+        { $inc: { usedCount: -count } }
+      ).catch(() => null);
+    }
+  }
 
   return expired.length;
 };

@@ -6,6 +6,7 @@ import {
   register,
 } from '../controllers/authController.js';
 import { protect } from '../middleware/authMiddleware.js';
+import { authLimiter } from '../middleware/securityMiddleware.js';
 import {
   validateLoginInput,
   validateRegisterInput,
@@ -13,8 +14,8 @@ import {
 
 const router = Router();
 
-router.post('/register', validateRegisterInput, register);
-router.post('/login', validateLoginInput, login);
+router.post('/register', authLimiter, validateRegisterInput, register);
+router.post('/login', authLimiter, validateLoginInput, login);
 router.post('/logout', protect, logout);
 router.get('/me', protect, getCurrentUser);
 

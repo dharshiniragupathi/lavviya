@@ -13,7 +13,7 @@ const extractBearerToken = (req) => {
 };
 
 const verifyTokenAndLoadUser = async (token) => {
-  const decoded = jwt.verify(token, env.jwtSecret);
+  const decoded = jwt.verify(token, env.jwtSecret, { algorithms: ['HS256'] });
   const user = await User.findById(decoded.sub);
 
   if (!user) {
