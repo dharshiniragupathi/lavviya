@@ -13,6 +13,7 @@ export const SafeImage = ({ src, fallbackSrc = FALLBACK_IMAGE_URL, alt = '', ...
     <img
       src={imgSrc}
       alt={alt}
+      decoding="async"
       onError={() => {
         if (imgSrc !== fallbackSrc) {
           setImgSrc(fallbackSrc);

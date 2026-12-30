@@ -1,3 +1,4 @@
+import compression from 'compression';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -22,6 +23,7 @@ configureCloudinary();
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
+app.use(compression({ threshold: 1024 }));
 
 app.use(
   helmet({

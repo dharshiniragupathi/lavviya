@@ -12,37 +12,81 @@ import {
   updateProductStock,
 } from '../services/productService.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
+import {
+  getCached,
+  invalidateCachePrefixes,
+  setCached,
+} from '../utils/responseCache.js';
+
+const buildProductsCacheKey = (query = {}) => {
+  const entries = Object.entries(query)
+    .filter(([, value]) => value !== '' && value !== undefined && value !== null)
+    .sort(([a], [b]) => a.localeCompare(b));
+  return `products:list:${JSON.stringify(entries)}`;
+};
 
 export const getProducts = asyncHandler(async (req, res) => {
   const isAdmin = req.user?.role === 'admin';
-  const data = await listProducts(req.query, isAdmin);
+  const cacheKey = buildProductsCacheKey(req.query);
+
   if (!isAdmin) {
     res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
+    const hit = getCached(cacheKey);
+    if (hit) {
+      res.setHeader('X-Cache', 'HIT');
+      res.status(200).json(hit);
+      return;
+    }
   }
 
-  res.status(200).json({
+  const data = await listProducts(req.query, isAdmin);
+  const payload = {
     success: true,
     data,
-  });
+  };
+
+  if (!isAdmin) {
+    setCached(cacheKey, payload);
+    res.setHeader('X-Cache', 'MISS');
+  }
+
+  res.status(200).json(payload);
 });
 
 export const getProductDetails = asyncHandler(async (req, res) => {
   const isAdmin = req.user?.role === 'admin';
-  const product = await getProductBySlug(req.params.slug, isAdmin);
+  const slugKey = String(req.params.slug || '').trim().toLowerCase();
+  const cacheKey = `products:detail:${slugKey}`;
+
   if (!isAdmin) {
     res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
+    const hit = getCached(cacheKey);
+    if (hit) {
+      res.setHeader('X-Cache', 'HIT');
+      res.status(200).json(hit);
+      return;
+    }
   }
 
-  res.status(200).json({
+  const product = await getProductBySlug(req.params.slug, isAdmin);
+  const payload = {
     success: true,
     data: {
       product,
     },
-  });
+  };
+
+  if (!isAdmin) {
+    setCached(cacheKey, payload);
+    res.setHeader('X-Cache', 'MISS');
+  }
+
+  res.status(200).json(payload);
 });
 
 export const createAdminProduct = asyncHandler(async (req, res) => {
   const product = await createProduct(req.validatedBody, req.files);
+  invalidateCachePrefixes(['products:', 'categories:']);
   res.status(201).json({
     success: true,
     message: 'Product created successfully',
@@ -70,6 +114,7 @@ export const updateAdminProduct = asyncHandler(async (req, res) => {
     req.files,
     req.user
   );
+  invalidateCachePrefixes(['products:', 'categories:']);
   res.status(200).json({
     success: true,
     message: 'Product updated successfully',
@@ -88,6 +133,8 @@ export const updateAdminProductStock = asyncHandler(async (req, res) => {
     req.user
   );
 
+  invalidateCachePrefixes(['products:', 'categories:']);
+
   res.status(200).json({
     success: true,
     message: 'Product stock updated successfully',
@@ -105,6 +152,8 @@ export const reorderAdminProductImages = asyncHandler(async (req, res) => {
     primaryPublicId
   );
 
+  invalidateCachePrefixes(['products:']);
+
   res.status(200).json({
     success: true,
     message: 'Product images reordered successfully',
@@ -117,6 +166,8 @@ export const reorderAdminProductImages = asyncHandler(async (req, res) => {
 export const deleteAdminProduct = asyncHandler(async (req, res) => {
   const permanent = req.query.permanent === 'true';
   const result = await deleteOrDeactivateProduct(req.params.id, { permanent });
+
+  invalidateCachePrefixes(['products:', 'categories:']);
 
   res.status(200).json({
     success: true,
@@ -135,6 +186,8 @@ export const uploadAdminProductImages = asyncHandler(async (req, res) => {
     req.body?.alt
   );
 
+  invalidateCachePrefixes(['products:']);
+
   res.status(200).json({
     success: true,
     message: 'Product images uploaded successfully',
@@ -152,6 +205,8 @@ export const replaceAdminProductImage = asyncHandler(async (req, res) => {
     req.file
   );
 
+  invalidateCachePrefixes(['products:']);
+
   res.status(200).json({
     success: true,
     message: 'Product image replaced successfully',
@@ -164,6 +219,8 @@ export const replaceAdminProductImage = asyncHandler(async (req, res) => {
 export const deleteAdminProductImage = asyncHandler(async (req, res) => {
   const publicId = req.body?.publicId || req.query.publicId;
   const product = await removeProductImage(req.params.id, publicId);
+
+  invalidateCachePrefixes(['products:']);
 
   res.status(200).json({
     success: true,
