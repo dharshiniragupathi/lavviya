@@ -19,7 +19,7 @@ export const Testimonials = () => (
       <div className="text-center mb-12">
         <p className="text-xs uppercase tracking-[0.3em] text-muted-mocha mb-2">From our community</p>
         <h2 className="font-display text-3xl sm:text-4xl text-deep-chocolate">What Our Customers Say</h2>
-        <p className="mt-3 text-xs text-muted-mocha/70">Opinions expressed are from verified customers. Names anonymised at their request.</p>
+        <p className="mt-3 text-xs text-muted-mocha/70">Opinions expressed are from verified customers.</p>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
