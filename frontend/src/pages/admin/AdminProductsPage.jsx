@@ -13,6 +13,8 @@ import {
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Link, useSearchParams } from 'react-router-dom';
+import { invalidateCategoriesCache } from '../../hooks/useCategories';
+import { invalidateProductsCache } from '../../hooks/useProducts';
 import { ConfirmDialog } from '../../components/admin/ConfirmDialog';
 import { Btn, EmptyState, ErrorMessage, SafeImage } from '../../components/ui';
 import {
@@ -114,6 +116,8 @@ const AdminProductsPage = () => {
   const handleToggleActive = async (product) => {
     try {
       await updateAdminProduct(product._id, { isActive: !product.isActive });
+      invalidateProductsCache();
+      invalidateCategoriesCache();
       toast.success(
         product.isActive
           ? `"${product.name}" hidden from storefront`
@@ -130,6 +134,8 @@ const AdminProductsPage = () => {
     setDeleting(true);
     try {
       await deleteAdminProduct(deleteTarget._id, { permanent: false });
+      invalidateProductsCache();
+      invalidateCategoriesCache();
       toast.success(`"${deleteTarget.name}" deactivated`);
       setDeleteTarget(null);
       loadProducts();
@@ -145,6 +151,8 @@ const AdminProductsPage = () => {
     setDeleting(true);
     try {
       await deleteAdminProduct(deleteTarget._id, { permanent: true });
+      invalidateProductsCache();
+      invalidateCategoriesCache();
       toast.success(`"${deleteTarget.name}" permanently deleted`);
       setDeleteTarget(null);
       loadProducts();
@@ -211,7 +219,13 @@ const AdminProductsPage = () => {
             Products
           </h1>
         </div>
-        <Link to="/admin/products/new">
+        <Link
+          to={
+            categoryFilter
+              ? `/admin/products/new?category=${encodeURIComponent(categoryFilter)}`
+              : '/admin/products/new'
+          }
+        >
           <Btn>
             <Plus size={14} />
             Add New Product
@@ -292,7 +306,13 @@ const AdminProductsPage = () => {
             title="No products match your filters"
             description="Add a new piece to your collection or adjust your filters."
             action={
-              <Link to="/admin/products/new">
+              <Link
+                to={
+                  categoryFilter
+                    ? `/admin/products/new?category=${encodeURIComponent(categoryFilter)}`
+                    : '/admin/products/new'
+                }
+              >
                 <Btn>Add First Product</Btn>
               </Link>
             }

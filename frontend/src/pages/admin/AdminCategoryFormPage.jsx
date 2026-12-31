@@ -12,6 +12,8 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { invalidateCategoriesCache } from '../../hooks/useCategories';
+import { invalidateProductsCache } from '../../hooks/useProducts';
 import { ConfirmDialog } from '../../components/admin/ConfirmDialog';
 import {
   Btn,
@@ -459,8 +461,8 @@ const AdminCategoryFormPage = () => {
       );
       return;
     }
-    if (file.size > 10 * 1024 * 1024) {
-      toast.error('Image must be smaller than 10 MB');
+    if (file.size > 50 * 1024 * 1024) {
+      toast.error('Image must be smaller than 50 MB');
       return;
     }
     if (objectUrlRef.current) {
@@ -633,9 +635,13 @@ const AdminCategoryFormPage = () => {
 
       if (isEditing) {
         await updateAdminCategory(id, formData);
+        invalidateCategoriesCache();
+        invalidateProductsCache();
         toast.success(`Updated category "${trimmedName}"`);
       } else {
         await createAdminCategory(formData);
+        invalidateCategoriesCache();
+        invalidateProductsCache();
         toast.success(`Created category "${trimmedName}"`);
       }
 
@@ -651,6 +657,8 @@ const AdminCategoryFormPage = () => {
     setDeleting(true);
     try {
       await deleteAdminCategory(id, { permanent: false });
+      invalidateCategoriesCache();
+      invalidateProductsCache();
       toast.success(`"${name.trim() || 'Category'}" deactivated`);
       setDeleteDialogOpen(false);
       navigate('/admin/categories');
@@ -666,6 +674,8 @@ const AdminCategoryFormPage = () => {
     setDeleting(true);
     try {
       await deleteAdminCategory(id, { permanent: true });
+      invalidateCategoriesCache();
+      invalidateProductsCache();
       toast.success(`"${name.trim() || 'Category'}" permanently deleted`);
       setDeleteDialogOpen(false);
       navigate('/admin/categories');
@@ -706,6 +716,13 @@ const AdminCategoryFormPage = () => {
         </div>
 
         <div className="flex gap-3">
+          {isEditing && (
+            <Link to={`/admin/products/new?category=${id}`}>
+              <Btn type="button" variant="champagne">
+                <Plus size={14} /> Add Product
+              </Btn>
+            </Link>
+          )}
           <Link to="/admin/categories">
             <Btn type="button" variant="secondary">
               Cancel
@@ -895,7 +912,7 @@ const AdminCategoryFormPage = () => {
               Drag &amp; drop a cover photograph here, or click to browse
             </p>
             <p className="text-xs text-muted-mocha mt-1">
-              Supports JPG, PNG, WebP, AVIF (up to 10 MB). Saved automatically on publish.
+              Supports JPG, PNG, WebP, AVIF (up to 50 MB). Saved automatically on publish.
             </p>
             {imageFile && (
               <p className="mt-3 inline-block rounded-full bg-emerald-100 px-3 py-1 text-[11px] font-medium text-emerald-800">
@@ -1195,6 +1212,13 @@ const AdminCategoryFormPage = () => {
           )}
         </div>
         <div className="flex gap-3">
+          {isEditing && (
+            <Link to={`/admin/products/new?category=${id}`}>
+              <Btn type="button" variant="champagne">
+                <Plus size={14} /> Add Product
+              </Btn>
+            </Link>
+          )}
           <Link to="/admin/categories">
             <Btn type="button" variant="secondary">
               Cancel

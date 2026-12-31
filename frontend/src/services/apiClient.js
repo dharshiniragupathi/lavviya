@@ -36,10 +36,18 @@ apiClient.interceptors.response.use(
       window.dispatchEvent(new Event('laaviya:auth-expired'));
     }
 
-    const message =
+    const baseMessage =
       error.response?.data?.message ||
       error.message ||
       'Unable to reach the LAAVIYA API';
+    const details = error.response?.data?.details;
+    const detailText = Array.isArray(details) && details.length > 0
+      ? details
+          .map((d) => d?.message || (typeof d === 'string' ? d : ''))
+          .filter(Boolean)
+          .join(' · ')
+      : '';
+    const message = detailText ? `${baseMessage}: ${detailText}` : baseMessage;
     return Promise.reject(new Error(message));
   }
 );

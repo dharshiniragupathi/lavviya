@@ -29,6 +29,11 @@ const fetchCategoriesShared = () => {
   return inflightRequest;
 };
 
+export const invalidateCategoriesCache = () => {
+  cachedCategories = null;
+  cacheTimestamp = 0;
+};
+
 export const useCategories = () => {
   const [categories, setCategories] = useState(
     () => (cachedCategories && Date.now() - cacheTimestamp < CACHE_TTL_MS ? cachedCategories : [])

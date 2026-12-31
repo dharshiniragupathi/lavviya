@@ -10,6 +10,8 @@ import {
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Link } from 'react-router-dom';
+import { invalidateCategoriesCache } from '../../hooks/useCategories';
+import { invalidateProductsCache } from '../../hooks/useProducts';
 import { ConfirmDialog } from '../../components/admin/ConfirmDialog';
 import { Btn, EmptyState, ErrorMessage, SafeImage } from '../../components/ui';
 import {
@@ -53,6 +55,8 @@ const AdminCategoriesPage = () => {
   const handleToggleActive = async (cat) => {
     try {
       await updateAdminCategory(cat._id, { isActive: !cat.isActive });
+      invalidateCategoriesCache();
+      invalidateProductsCache();
       toast.success(
         cat.isActive
           ? `"${cat.name}" deactivated`
@@ -87,6 +91,8 @@ const AdminCategoriesPage = () => {
     setDeleting(true);
     try {
       await deleteAdminCategory(deleteTarget._id, { permanent: false });
+      invalidateCategoriesCache();
+      invalidateProductsCache();
       toast.success(`"${deleteTarget.name}" deactivated`);
       setDeleteTarget(null);
       loadCategories();
@@ -102,6 +108,8 @@ const AdminCategoriesPage = () => {
     setDeleting(true);
     try {
       await deleteAdminCategory(deleteTarget._id, { permanent: true });
+      invalidateCategoriesCache();
+      invalidateProductsCache();
       toast.success(`"${deleteTarget.name}" permanently deleted`);
       setDeleteTarget(null);
       loadCategories();
@@ -234,6 +242,13 @@ const AdminCategoriesPage = () => {
 
                 <div className="flex items-center gap-1.5">
                   <Link
+                    to={`/admin/products/new?category=${cat._id}`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-champagne-beige bg-champagne-beige/20 px-2.5 py-1.5 text-xs text-deep-chocolate hover:bg-champagne-beige/40 transition-colors"
+                    title={`Add product to ${cat.name}`}
+                  >
+                    <Plus size={12} /> Product
+                  </Link>
+                  <Link
                     to={`/admin/categories/${cat._id}/edit`}
                     className="inline-flex items-center gap-1.5 rounded-lg border border-soft-sand px-3 py-1.5 text-xs text-deep-chocolate hover:border-deep-chocolate"
                   >
@@ -353,7 +368,7 @@ const AdminCategoriesPage = () => {
               <Link to={`/admin/products?category=${viewingCategory.slug}`}>
                 <Btn variant="secondary">Open in Products List</Btn>
               </Link>
-              <Link to="/admin/products/new">
+              <Link to={`/admin/products/new?category=${viewingCategory._id}`}>
                 <Btn>+ Add Product</Btn>
               </Link>
             </div>

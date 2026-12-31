@@ -33,6 +33,10 @@ const fetchProductsShared = (key, params) => {
   return req;
 };
 
+export const invalidateProductsCache = () => {
+  productCache.clear();
+};
+
 export const useProducts = (params = {}) => {
   const key = JSON.stringify(params);
   const cached = productCache.get(key);

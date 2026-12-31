@@ -71,7 +71,7 @@ export const uploadImages = multer({
   storage,
   fileFilter: imageFileFilter,
   limits: {
-    fileSize: 10 * 1024 * 1024,
+    fileSize: 50 * 1024 * 1024,
     files: 8,
   },
 });

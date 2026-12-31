@@ -3,6 +3,7 @@ import Category from '../models/Category.js';
 import InventoryLog from '../models/InventoryLog.js';
 import Product from '../models/Product.js';
 import { ApiError } from '../utils/ApiError.js';
+import { toSlug } from '../utils/slugify.js';
 import {
   deleteCloudinaryImage,
   deleteCloudinaryImages,
@@ -223,6 +224,24 @@ export const createProduct = async (payload, files = []) => {
       sortOrder: existingImages.length + index,
     })),
   ];
+
+  const slugCandidate = payload.slug || toSlug(payload.name || '');
+  if (slugCandidate) {
+    const existingSlug = await Product.findOne({ slug: slugCandidate })
+      .select('_id')
+      .lean();
+    if (existingSlug) {
+      const skuTail =
+        String(payload.sku || '')
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '')
+          .slice(-6) || Date.now().toString(36).slice(-4);
+      payload.slug = `${slugCandidate}-${skuTail}`;
+    } else {
+      payload.slug = slugCandidate;
+    }
+  }
 
   try {
     const product = await Product.create({

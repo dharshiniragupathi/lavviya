@@ -11,7 +11,9 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { invalidateCategoriesCache } from '../../hooks/useCategories';
+import { invalidateProductsCache } from '../../hooks/useProducts';
 import { Btn, ErrorMessage, SafeImage } from '../../components/ui';
 import {
   createAdminProduct,
@@ -86,6 +88,8 @@ const buildVariantKey = (size, colourName) =>
 
 const AdminProductFormPage = () => {
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
+  const preselectedCategory = searchParams.get('category') || '';
   const isEditing = Boolean(id);
   const navigate = useNavigate();
 
@@ -240,7 +244,13 @@ const AdminProductFormPage = () => {
             }))
           );
         } else if (loadedCats.length > 0) {
-          setCategoryId(loadedCats[0]._id);
+          const matchedCat = preselectedCategory
+            ? loadedCats.find(
+                (c) =>
+                  c._id === preselectedCategory || c.slug === preselectedCategory
+              )
+            : null;
+          setCategoryId(matchedCat?._id || loadedCats[0]._id);
         }
       } catch (err) {
         if (active) setError(err.message);
@@ -253,7 +263,7 @@ const AdminProductFormPage = () => {
     return () => {
       active = false;
     };
-  }, [id, isEditing]);
+  }, [id, isEditing, preselectedCategory]);
 
   // Auto-generate a unique readable base SKU when creating a new product
   useEffect(() => {
@@ -449,8 +459,8 @@ const AdminProductFormPage = () => {
         );
         continue;
       }
-      if (file.size > 10 * 1024 * 1024) {
-        toast.error(`Skipped "${file.name}" — image must be smaller than 10 MB.`);
+      if (file.size > 50 * 1024 * 1024) {
+        toast.error(`Skipped "${file.name}" — image must be smaller than 50 MB.`);
         continue;
       }
       selected.push(file);
@@ -769,6 +779,8 @@ const AdminProductFormPage = () => {
 
       savedSuccessfullyRef.current = true;
       sessionUploadedIdsRef.current.clear();
+      invalidateProductsCache();
+      invalidateCategoriesCache();
       navigate('/admin/products');
     } catch (err) {
       showFormError(err.message);
@@ -1033,7 +1045,7 @@ const AdminProductFormPage = () => {
             Drag & drop product photos here, or click to browse
           </p>
           <p className="text-xs text-muted-mocha mt-1">
-            Supports JPG, PNG, WebP, AVIF (up to 10 MB per image)
+            Supports JPG, PNG, WebP, AVIF (up to 50 MB per image)
           </p>
         </div>
 
