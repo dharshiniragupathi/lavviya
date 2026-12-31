@@ -68,7 +68,21 @@ const clearGuestStorage = () => {
 
 export const CartProvider = ({ children }) => {
   const { user, loading: authLoading } = useAuth();
-  const [cart, setCart] = useState(EMPTY_CART);
+  const [cart, setCart] = useState(() => {
+    const guest = loadGuestStorage();
+    if (guest.items.length === 0) return EMPTY_CART;
+    const subtotal = guest.items.reduce(
+      (sum, i) => sum + Number(i.lineTotal ?? Number(i.unitPrice || 0) * Number(i.quantity || 1)),
+      0
+    );
+    return {
+      ...EMPTY_CART,
+      items: guest.items,
+      couponCode: guest.couponCode,
+      subtotal,
+      totalAmount: subtotal,
+    };
+  });
   const [syncing, setSyncing] = useState(false);
   const prevUserIdRef = useRef(null);
 

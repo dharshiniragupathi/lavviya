@@ -20,7 +20,16 @@ import {
 } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
-import { abandonCheckout, prepareCheckout } from '../services/api';
+import {
+  abandonCheckout,
+  createRazorpayOrder,
+  getCheckoutSession,
+  prepareCheckout,
+  reportRazorpayFailure,
+  verifyRazorpayPayment,
+} from '../services/api';
+
+const CHECKOUT_SESSION_KEY = 'laaviya_active_checkout';
 
 const formatPrice = (n = 0) =>
   new Intl.NumberFormat('en-IN', {
@@ -80,6 +89,11 @@ const CheckoutPage = () => {
   const [localCouponErr, setLocalCouponErr] = useState('');
 
   const [preparedOrder, setPreparedOrder] = useState(null);
+  const [paidOrder, setPaidOrder] = useState(null);
+  const [expiredMessage, setExpiredMessage] = useState('');
+  const [restoringSession, setRestoringSession] = useState(true);
+  const [paying, setPaying] = useState(false);
+  const [paymentError, setPaymentError] = useState('');
   const checkoutTrackedRef = useRef(false);
 
   useEffect(() => {
@@ -116,6 +130,59 @@ const CheckoutPage = () => {
     }
   }, [user, selectedAddressId]);
 
+  // Restore active, expired, or paid checkout session across page refreshes
+  useEffect(() => {
+    let active = true;
+    const raw = sessionStorage.getItem(CHECKOUT_SESSION_KEY);
+    if (!raw) {
+      setRestoringSession(false);
+      return undefined;
+    }
+
+    let parsed = null;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      sessionStorage.removeItem(CHECKOUT_SESSION_KEY);
+      setRestoringSession(false);
+      return undefined;
+    }
+
+    if (!parsed?.orderId) {
+      sessionStorage.removeItem(CHECKOUT_SESSION_KEY);
+      setRestoringSession(false);
+      return undefined;
+    }
+
+    getCheckoutSession(parsed.orderId, parsed.email)
+      .then((res) => {
+        if (!active) return;
+        const { status, order, message } = res.data || {};
+        if (status === 'paid') {
+          setPaidOrder(order);
+          clearCart();
+        } else if (status === 'active') {
+          setPreparedOrder(order);
+        } else if (status === 'expired') {
+          sessionStorage.removeItem(CHECKOUT_SESSION_KEY);
+          setExpiredMessage(
+            message ||
+              'Your checkout session has expired. Please return to your cart to continue shopping.'
+          );
+        }
+      })
+      .catch(() => {
+        if (active) sessionStorage.removeItem(CHECKOUT_SESSION_KEY);
+      })
+      .finally(() => {
+        if (active) setRestoringSession(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [clearCart]);
+
   // Countdown timer for reservation window
   useEffect(() => {
     if (!preparedOrder?.reservationExpiresAt) return undefined;
@@ -128,6 +195,13 @@ const CheckoutPage = () => {
         )
       );
       setSecondsLeft(diff);
+      if (diff === 0) {
+        sessionStorage.removeItem(CHECKOUT_SESSION_KEY);
+        setPreparedOrder(null);
+        setExpiredMessage(
+          'Your checkout session has expired. Please return to your cart to continue shopping.'
+        );
+      }
     };
     updateTimer();
     const timer = setInterval(updateTimer, 1000);
@@ -231,7 +305,15 @@ const CheckoutPage = () => {
 
       const res = await prepareCheckout(payload);
       const order = res.data.order;
+      setExpiredMessage('');
       setPreparedOrder(order);
+      sessionStorage.setItem(
+        CHECKOUT_SESSION_KEY,
+        JSON.stringify({
+          orderId: order._id,
+          email: order.customerSnapshot?.email || '',
+        })
+      );
       await clearCart();
       if (user) {
         await refreshUser().catch(() => null);
@@ -255,12 +337,14 @@ const CheckoutPage = () => {
       await abandonCheckout(preparedOrder._id, {
         email: preparedOrder.customerSnapshot?.email,
       });
+      sessionStorage.removeItem(CHECKOUT_SESSION_KEY);
       await restoreItemsToCart(
         preparedOrder.items || [],
         preparedOrder.discount?.code || null
       );
       idempotencyKeyRef.current = createIdempotencyKey();
       setPreparedOrder(null);
+      navigate('/cart');
       toast.success('Reservation released and items restored to cart');
       navigate('/cart');
     } catch (err) {
@@ -269,6 +353,184 @@ const CheckoutPage = () => {
       setReleasing(false);
     }
   };
+
+  const loadRazorpayScript = () =>
+    new Promise((resolve) => {
+      if (window.Razorpay) {
+        resolve(true);
+        return;
+      }
+      const script = document.createElement('script');
+      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      script.async = true;
+      script.onload = () => resolve(true);
+      script.onerror = () => resolve(false);
+      document.body.appendChild(script);
+    });
+
+  const handlePayWithRazorpay = async () => {
+    if (!preparedOrder || paying) return;
+    setPaying(true);
+    setPaymentError('');
+
+    try {
+      const sdkLoaded = await loadRazorpayScript();
+      if (!sdkLoaded) {
+        throw new Error('Failed to load Razorpay Checkout SDK. Please check your connection.');
+      }
+
+      const orderRes = await createRazorpayOrder({
+        orderId: preparedOrder._id,
+        email: preparedOrder.customerSnapshot?.email,
+      });
+
+      const {
+        razorpayOrderId,
+        amountInPaise,
+        currency,
+        keyId,
+        orderNumber,
+        customer,
+      } = orderRes.data;
+
+      const options = {
+        key: keyId,
+        amount: amountInPaise,
+        currency,
+        name: 'LAAVIYA',
+        description: `Order #${orderNumber}`,
+        order_id: razorpayOrderId,
+        prefill: {
+          name: customer?.name || '',
+          email: customer?.email || '',
+          contact: customer?.phone || '',
+        },
+        theme: {
+          color: '#301A0D',
+        },
+        modal: {
+          ondismiss: () => {
+            setPaying(false);
+            toast('Payment cancelled. Your stock reservation is still active.');
+          },
+        },
+        handler: async (response) => {
+          try {
+            const verifyRes = await verifyRazorpayPayment({
+              orderId: preparedOrder._id,
+              razorpayOrderId: response.razorpay_order_id,
+              razorpayPaymentId: response.razorpay_payment_id,
+              razorpaySignature: response.razorpay_signature,
+              email: preparedOrder.customerSnapshot?.email,
+            });
+            setPaidOrder(verifyRes.data.order);
+            clearCart();
+            toast.success('Payment verified! Order confirmed.');
+          } catch (err) {
+            setPaymentError(err.message || 'Payment verification failed');
+            toast.error(err.message || 'Payment verification failed');
+          } finally {
+            setPaying(false);
+          }
+        },
+      };
+
+      const rzp = new window.Razorpay(options);
+      rzp.on('payment.failed', async (failure) => {
+        const reason =
+          failure?.error?.description ||
+          failure?.error?.reason ||
+          'Payment failed';
+        setPaymentError(reason);
+        toast.error(reason);
+        setPaying(false);
+        await reportRazorpayFailure({
+          orderId: preparedOrder._id,
+          razorpayOrderId,
+          reason,
+          email: preparedOrder.customerSnapshot?.email,
+        }).catch(() => null);
+      });
+
+      rzp.open();
+    } catch (err) {
+      setPaymentError(err.message || 'Unable to initiate Razorpay checkout');
+      toast.error(err.message || 'Unable to initiate Razorpay checkout');
+      setPaying(false);
+    }
+  };
+
+  // Restoring checkout session loader
+  if (restoringSession) {
+    return (
+      <div className="min-h-screen bg-warm-ivory py-16 px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-2xl rounded-2xl border border-soft-sand bg-white p-10 text-center space-y-3">
+          <div className="h-8 w-48 mx-auto rounded shimmer" />
+          <p className="text-sm text-muted-mocha">Restoring your checkout session…</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Expired Checkout Session View
+  if (expiredMessage && !preparedOrder && !paidOrder) {
+    return (
+      <div className="min-h-screen bg-warm-ivory py-16 px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-xl rounded-2xl border border-amber-200 bg-white p-8 sm:p-10 text-center space-y-5 shadow-sm">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-amber-100 text-amber-800">
+            <Clock size={26} />
+          </div>
+          <h1 className="font-display text-2xl sm:text-3xl text-deep-chocolate">
+            Checkout Session Expired
+          </h1>
+          <p className="text-sm text-muted-mocha leading-relaxed">
+            {expiredMessage}
+          </p>
+          <div className="pt-2 flex flex-wrap justify-center gap-3">
+            <Link to="/cart">
+              <Btn>Return to Cart</Btn>
+            </Link>
+            <Link to="/shop">
+              <Btn variant="secondary">Continue Shopping</Btn>
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Confirmed Paid Order View
+  if (paidOrder) {
+    return (
+      <div className="min-h-screen bg-warm-ivory py-12 px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-2xl rounded-2xl border border-soft-sand bg-white p-8 sm:p-10 text-center space-y-5 shadow-sm">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-800">
+            <CheckCircle2 size={28} />
+          </div>
+          <p className="text-xs uppercase tracking-[0.25em] text-muted-mocha">
+            Payment Verified · Order Confirmed
+          </p>
+          <h1 className="font-display text-3xl text-deep-chocolate">
+            Thank you, {paidOrder.customerSnapshot?.name}
+          </h1>
+          <p className="text-sm text-muted-mocha">
+            Order <strong>#{paidOrder.orderNumber}</strong> for{' '}
+            <strong>{formatPrice(paidOrder.totalAmount)}</strong> has been confirmed.
+          </p>
+          <div className="pt-4 flex flex-wrap justify-center gap-3">
+            {user && (
+              <Link to="/account">
+                <Btn variant="champagne">View My Orders</Btn>
+              </Link>
+            )}
+            <Link to="/shop">
+              <Btn>Continue Shopping</Btn>
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // Prepared / Payment-Ready View
   if (preparedOrder) {
@@ -305,16 +567,31 @@ const CheckoutPage = () => {
             </div>
 
             {/* Payment Instructions */}
-            <div className="rounded-xl border border-champagne-beige/60 bg-soft-sand/30 p-5 space-y-2">
+            <div className="rounded-xl border border-champagne-beige/60 bg-soft-sand/30 p-5 space-y-3">
               <div className="flex items-center gap-2 text-xs uppercase tracking-[0.2em] font-medium text-deep-chocolate">
-                <Lock size={14} /> Next Step: Payment Integration Ready
+                <Lock size={14} /> Complete Payment (Razorpay Test Mode)
               </div>
               <p className="text-sm text-warm-charcoal/85 leading-relaxed">
                 All items, variants, stock availability, and totals have been
                 verified on the server and temporarily reserved for{' '}
-                <strong>15 minutes</strong>. Permanent stock deduction and order
-                confirmation will occur upon Razorpay payment verification.
+                <strong>15 minutes</strong>. Complete your payment below to
+                confirm your order.
               </p>
+              {paymentError && (
+                <div className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2 text-xs text-red-800">
+                  {paymentError}
+                </div>
+              )}
+              <Btn
+                type="button"
+                onClick={handlePayWithRazorpay}
+                disabled={paying}
+                className="w-full sm:w-auto"
+              >
+                {paying
+                  ? 'Opening Razorpay…'
+                  : `Pay ${formatPrice(preparedOrder.totalAmount)} with Razorpay`}
+              </Btn>
             </div>
 
             {/* Customer & Address Snapshot */}

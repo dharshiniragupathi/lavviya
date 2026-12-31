@@ -77,5 +77,20 @@ export const validateCoupon = (payload) =>
 export const prepareCheckout = (payload) =>
   apiClient.post('/checkout/prepare', payload).then(r => r.data);
 
+export const getCheckoutSession = (orderId, email = '') =>
+  apiClient
+    .get(`/checkout/${orderId}`, { params: email ? { email } : {} })
+    .then((r) => r.data);
+
 export const abandonCheckout = (orderId, payload = {}) =>
   apiClient.post(`/checkout/${orderId}/abandon`, payload).then(r => r.data);
+
+// Razorpay Payment APIs
+export const createRazorpayOrder = (payload) =>
+  apiClient.post('/payments/razorpay/order', payload).then(r => r.data);
+
+export const verifyRazorpayPayment = (payload) =>
+  apiClient.post('/payments/razorpay/verify', payload).then(r => r.data);
+
+export const reportRazorpayFailure = (payload) =>
+  apiClient.post('/payments/razorpay/failure', payload).then(r => r.data);

@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { WHY_LAAVIYA } from '../../utils/constants';
+import brandStoryImg from '../../assets/brand-story-logo.jpg';
 import { SafeImage } from '../ui';
 
 export const BrandStory = () => (
@@ -33,10 +34,11 @@ export const BrandStory = () => (
 
           <div className="relative">
             <SafeImage
-              src="https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=800&q=80"
+              src={brandStoryImg}
               alt="LAAVIYA Atelier"
-              className="rounded-2xl w-full object-cover aspect-[4/5]"
+              className="rounded-2xl w-full object-contain bg-[#301A0D] aspect-[4/5]"
               loading="lazy"
+              decoding="async"
             />
             <div className="absolute -bottom-6 -left-6 bg-champagne-beige rounded-xl p-5 shadow-xl max-w-[180px]">
               <p className="font-display text-3xl text-deep-chocolate">3</p>

@@ -3,7 +3,9 @@ import {
   getAdminDashboard,
   getAdminInventory,
   getAdminInventoryHistory,
+  getAdminOrderById,
   getAdminOrders,
+  patchAdminOrderPacking,
   patchAdminOrderStatus,
 } from '../controllers/adminController.js';
 import {
@@ -45,7 +47,9 @@ router.get('/dashboard', getAdminDashboard);
 router.get('/inventory', getAdminInventory);
 router.get('/inventory/history', getAdminInventoryHistory);
 router.get('/orders', getAdminOrders);
+router.get('/orders/:id', getAdminOrderById);
 router.patch('/orders/:id/status', patchAdminOrderStatus);
+router.patch('/orders/:id/packing', patchAdminOrderPacking);
 
 // Admin Category Routes
 router.post(

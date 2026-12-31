@@ -9,6 +9,7 @@ import couponRoutes from './couponRoutes.js';
 import healthRoutes from './healthRoutes.js';
 import mediaRoutes from './mediaRoutes.js';
 import metaRoutes from './metaRoutes.js';
+import paymentRoutes from './paymentRoutes.js';
 import productRoutes from './productRoutes.js';
 import { requireDatabase } from '../middleware/requireDatabase.js';
 
@@ -25,6 +26,7 @@ router.use('/categories', categoryRoutes);
 router.use('/products', productRoutes);
 router.use('/media', mediaRoutes);
 router.use('/meta', metaRoutes);
+router.use('/payments', paymentRoutes);
 router.use('/admin', adminRoutes);
 
 export default router;

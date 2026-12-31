@@ -103,7 +103,7 @@ export const CONTACT_INFO = {
   phone: '+91 98765 43210',
   address: 'LAAVIYA Atelier, Bengaluru, Karnataka – 560001',
   hours: 'Mon–Sat, 10 AM – 6 PM IST',
-  instagram: 'https://instagram.com/laaviya',
+  instagram: 'https://www.instagram.com/laaviya.in/',
 };
 
 export const BRAND_PALETTE = [

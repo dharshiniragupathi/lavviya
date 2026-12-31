@@ -1,8 +1,10 @@
 import {
+  getAdminOrderDetails,
   getDashboardSummary,
   listAdminOrders,
   listInventory,
   listInventoryHistory,
+  updateAdminOrderPacking,
   updateAdminOrderStatus,
 } from '../services/adminService.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
@@ -61,6 +63,14 @@ export const getAdminOrders = asyncHandler(async (req, res) => {
   });
 });
 
+export const getAdminOrderById = asyncHandler(async (req, res) => {
+  const order = await getAdminOrderDetails(req.params.id);
+  res.status(200).json({
+    success: true,
+    data: { order },
+  });
+});
+
 export const patchAdminOrderStatus = asyncHandler(async (req, res) => {
   const order = await updateAdminOrderStatus(req.params.id, req.body || {});
 
@@ -70,6 +80,15 @@ export const patchAdminOrderStatus = asyncHandler(async (req, res) => {
     data: {
       order,
     },
+  });
+});
+
+export const patchAdminOrderPacking = asyncHandler(async (req, res) => {
+  const order = await updateAdminOrderPacking(req.params.id, req.body || {});
+  res.status(200).json({
+    success: true,
+    message: 'Packing & dispatch details saved',
+    data: { order },
   });
 });
 

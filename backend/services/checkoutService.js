@@ -327,3 +327,56 @@ export const abandonPendingCheckoutOrder = async ({
   return order.toObject();
 };
 
+/**
+ * Restores an active, expired, or paid checkout session for page-refresh recovery.
+ */
+export const getCheckoutSessionOrder = async ({
+  orderId,
+  user = null,
+  email = '',
+}) => {
+  await releaseExpiredReservations();
+
+  const order = await Order.findById(orderId).lean();
+  if (!order) {
+    throw new ApiError(404, 'Checkout session not found');
+  }
+
+  if (user) {
+    const isOwner =
+      order.customer && String(order.customer) === String(user._id);
+    const sameEmail =
+      order.customerSnapshot?.email?.toLowerCase() ===
+      user.email?.toLowerCase();
+    if (!isOwner && !sameEmail && user.role !== 'admin') {
+      throw new ApiError(403, 'Not authorized to access this checkout session');
+    }
+  } else if (
+    !email ||
+    order.customerSnapshot?.email?.toLowerCase() !== email.trim().toLowerCase()
+  ) {
+    throw new ApiError(403, 'Checkout session email verification failed');
+  }
+
+  if (order.paymentStatus === 'paid') {
+    return { status: 'paid', order };
+  }
+
+  const isExpired =
+    order.reservationStatus === 'expired' ||
+    order.orderStatus === 'cancelled' ||
+    (order.reservationExpiresAt &&
+      new Date(order.reservationExpiresAt) <= new Date());
+
+  if (isExpired) {
+    return {
+      status: 'expired',
+      order,
+      message:
+        'Your checkout session has expired. Please return to your cart to continue shopping.',
+    };
+  }
+
+  return { status: 'active', order };
+};
+

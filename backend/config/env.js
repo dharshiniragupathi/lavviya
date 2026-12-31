@@ -38,6 +38,11 @@ const env = {
     password: process.env.ADMIN_PASSWORD || '',
     phone: process.env.ADMIN_PHONE || '',
   },
+  razorpay: {
+    keyId: process.env.RAZORPAY_KEY_ID || '',
+    keySecret: process.env.RAZORPAY_KEY_SECRET || '',
+    webhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || '',
+  },
 };
 
 /**

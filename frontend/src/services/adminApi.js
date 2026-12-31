@@ -122,6 +122,12 @@ export const getAdminOrders = (params = {}) =>
     .get('/admin/orders', { params: cleanParams(params) })
     .then((r) => r.data);
 
+export const getAdminOrderDetails = (id) =>
+  apiClient.get(`/admin/orders/${id}`).then((r) => r.data);
+
 export const updateAdminOrderStatus = (id, payload) =>
   apiClient.patch(`/admin/orders/${id}/status`, payload).then((r) => r.data);
+
+export const updateAdminOrderPacking = (id, payload) =>
+  apiClient.patch(`/admin/orders/${id}/packing`, payload).then((r) => r.data);
 

@@ -1,6 +1,7 @@
 import Category from '../models/Category.js';
 import InventoryLog from '../models/InventoryLog.js';
 import Order from '../models/Order.js';
+import Payment from '../models/Payment.js';
 import Product from '../models/Product.js';
 import User from '../models/User.js';
 import { ApiError } from '../utils/ApiError.js';
@@ -444,11 +445,42 @@ export const listAdminOrders = async ({
 };
 
 /**
- * Updates an order's fulfillment or payment status.
+ * Fetches full order details including Razorpay payment metadata for admin view.
+ */
+export const getAdminOrderDetails = async (orderId) => {
+  const order = await Order.findById(orderId).lean();
+  if (!order) {
+    throw new ApiError(404, 'Order not found');
+  }
+
+  const payment = await Payment.findOne({ order: order._id })
+    .sort({ createdAt: -1 })
+    .lean();
+
+  return {
+    ...order,
+    paymentInfo: payment
+      ? {
+          gateway: payment.gateway,
+          internalPaymentRef: payment.internalPaymentRef,
+          razorpayOrderId: payment.razorpayOrderId,
+          razorpayPaymentId: payment.razorpayPaymentId || null,
+          paymentStatus: payment.paymentStatus,
+          verifiedAt: payment.verifiedAt || null,
+          amount: payment.amount,
+          currency: payment.currency,
+        }
+      : null,
+  };
+};
+
+/**
+ * Updates an order's fulfillment status with strict payment & transition guards.
+ * Payment status is read-only here and controlled solely by Razorpay verification.
  */
 export const updateAdminOrderStatus = async (
   orderId,
-  { orderStatus, paymentStatus, notes } = {}
+  { orderStatus, notes } = {}
 ) => {
   const order = await Order.findById(orderId);
   if (!order) {
@@ -459,14 +491,33 @@ export const updateAdminOrderStatus = async (
     if (!VALID_ORDER_STATUSES.includes(orderStatus)) {
       throw new ApiError(400, `Invalid order status: ${orderStatus}`);
     }
-    order.orderStatus = orderStatus;
-  }
 
-  if (paymentStatus !== undefined) {
-    if (!VALID_PAYMENT_STATUSES.includes(paymentStatus)) {
-      throw new ApiError(400, `Invalid payment status: ${paymentStatus}`);
+    const dispatchStatuses = ['packed', 'shipped', 'delivered'];
+    if (dispatchStatuses.includes(orderStatus)) {
+      if (order.paymentStatus !== 'paid') {
+        throw new ApiError(
+          400,
+          'Unpaid orders cannot be marked as packed, shipped, or delivered'
+        );
+      }
+      if (order.orderStatus === 'cancelled') {
+        throw new ApiError(400, 'Cancelled orders cannot be dispatched');
+      }
     }
-    order.paymentStatus = paymentStatus;
+
+    order.orderStatus = orderStatus;
+    if (!order.dispatchDetails) order.dispatchDetails = {};
+
+    if (orderStatus === 'packed' && !order.dispatchDetails.packedAt) {
+      order.dispatchDetails.packedAt = new Date();
+    } else if (orderStatus === 'shipped' && !order.dispatchDetails.shippedAt) {
+      order.dispatchDetails.shippedAt = new Date();
+    } else if (
+      orderStatus === 'delivered' &&
+      !order.dispatchDetails.deliveredAt
+    ) {
+      order.dispatchDetails.deliveredAt = new Date();
+    }
   }
 
   if (notes !== undefined) {
@@ -474,6 +525,45 @@ export const updateAdminOrderStatus = async (
   }
 
   await order.save();
-  return order.toObject();
+  return getAdminOrderDetails(order._id);
+};
+
+/**
+ * Saves per-item packing checklist progress and courier/tracking dispatch details.
+ */
+export const updateAdminOrderPacking = async (
+  orderId,
+  { itemsChecklist = [], courierName, trackingNumber } = {}
+) => {
+  const order = await Order.findById(orderId);
+  if (!order) {
+    throw new ApiError(404, 'Order not found');
+  }
+
+  if (Array.isArray(itemsChecklist)) {
+    const checkMap = new Map(
+      itemsChecklist.map((entry) => [String(entry.itemId), Boolean(entry.packed)])
+    );
+
+    for (const item of order.items) {
+      const key = String(item._id);
+      if (checkMap.has(key)) {
+        const isPacked = checkMap.get(key);
+        item.packed = isPacked;
+        item.packedAt = isPacked ? item.packedAt || new Date() : null;
+      }
+    }
+  }
+
+  if (!order.dispatchDetails) order.dispatchDetails = {};
+  if (courierName !== undefined) {
+    order.dispatchDetails.courierName = String(courierName).trim();
+  }
+  if (trackingNumber !== undefined) {
+    order.dispatchDetails.trackingNumber = String(trackingNumber).trim();
+  }
+
+  await order.save();
+  return getAdminOrderDetails(order._id);
 };
 

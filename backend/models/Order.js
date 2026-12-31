@@ -59,6 +59,14 @@ const orderItemSchema = new mongoose.Schema(
       required: true,
       min: 0,
     },
+    packed: {
+      type: Boolean,
+      default: false,
+    },
+    packedAt: {
+      type: Date,
+      default: null,
+    },
   },
   { _id: true }
 );
@@ -171,6 +179,13 @@ const orderSchema = new mongoose.Schema(
       trim: true,
       maxlength: 500,
       default: '',
+    },
+    dispatchDetails: {
+      courierName: { type: String, trim: true, default: '' },
+      trackingNumber: { type: String, trim: true, default: '' },
+      packedAt: { type: Date, default: null },
+      shippedAt: { type: Date, default: null },
+      deliveredAt: { type: Date, default: null },
     },
   },
   {

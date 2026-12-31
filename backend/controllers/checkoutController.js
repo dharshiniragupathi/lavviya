@@ -1,5 +1,6 @@
 import {
   abandonPendingCheckoutOrder,
+  getCheckoutSessionOrder,
   prepareCheckoutOrder,
 } from '../services/checkoutService.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
@@ -19,6 +20,19 @@ export const prepareOrder = asyncHandler(async (req, res) => {
       order,
       isDuplicate,
     },
+  });
+});
+
+export const getCheckoutSession = asyncHandler(async (req, res) => {
+  const result = await getCheckoutSessionOrder({
+    orderId: req.params.orderId,
+    user: req.user || null,
+    email: req.query.email || '',
+  });
+
+  res.status(200).json({
+    success: true,
+    data: result,
   });
 });
 
