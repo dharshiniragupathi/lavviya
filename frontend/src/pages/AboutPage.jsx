@@ -43,9 +43,9 @@ const AboutPage = () => (
           </div>
           <div className="relative">
             <SafeImage
-              src="https://images.unsplash.com/photo-1610030469983-98e550d6193c?w=700&q=80"
-              alt="LAAVIYA Artisan"
-              className="rounded-2xl w-full object-cover aspect-[4/5]"
+              src="https://res.cloudinary.com/ccgi5bxg/image/upload/c_limit,f_auto,q_auto,w_960/v1798290762/laaviya/products/5de9518c-2b8b-4646-a152-311361613bef.jpg"
+              alt="LAAVIYA Olive Dreams Three-Piece Collection"
+              className="rounded-2xl w-full object-cover object-top aspect-[4/5] shadow-md"
               loading="lazy"
             />
           </div>
