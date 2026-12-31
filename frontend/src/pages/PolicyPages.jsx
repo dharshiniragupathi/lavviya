@@ -43,7 +43,7 @@ export const PrivacyPolicyPage = () => (
       We use essential cookies to maintain your session and cart. No third-party tracking cookies are used.
     </Section>
     <Section title="Contact">
-      For privacy queries, contact us at hello@laaviya.com.
+      For privacy queries, contact us at laaviya.in@gmail.com.
     </Section>
   </PolicyLayout>
 );
@@ -75,7 +75,7 @@ export const ReturnsPage = () => (
       Items must be unworn, unwashed, and in original packaging with tags intact.
     </Section>
     <Section title="How to Initiate a Return">
-      Email us at hello@laaviya.com with your order number and reason for return.
+      Email us at laaviya.in@gmail.com with your order number and reason for return.
       We'll arrange a free doorstep pickup within 2 business days.
     </Section>
     <Section title="Refund Timeline">

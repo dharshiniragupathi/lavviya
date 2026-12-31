@@ -99,7 +99,7 @@ export const WHY_LAAVIYA = [
 ];
 
 export const CONTACT_INFO = {
-  email: 'hello@laaviya.com',
+  email: 'laaviya.in@gmail.com',
   phone: '+91 98765 43210',
   address: 'LAAVIYA Atelier, Bengaluru, Karnataka – 560001',
   hours: 'Mon–Sat, 10 AM – 6 PM IST',
