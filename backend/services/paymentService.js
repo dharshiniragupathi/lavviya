@@ -33,8 +33,8 @@ const verifyOrderAccess = (order, user, email) => {
 };
 
 const timingSafeCompare = (a, b) => {
-  const bufA = Buffer.from(String(a || ''), 'utf8');
-  const bufB = Buffer.from(String(b || ''), 'utf8');
+  const bufA = Buffer.from(String(a || '').trim().toLowerCase(), 'utf8');
+  const bufB = Buffer.from(String(b || '').trim().toLowerCase(), 'utf8');
   if (bufA.length !== bufB.length) return false;
   return crypto.timingSafeEqual(bufA, bufB);
 };
@@ -371,9 +371,14 @@ export const recordRazorpayFailure = async ({
  */
 export const handleRazorpayWebhook = async ({ rawBody, signature }) => {
   if (!env.razorpay.webhookSecret) {
+    console.warn('[LAAVIYA][Webhook] RAZORPAY_WEBHOOK_SECRET is not configured');
     throw new ApiError(503, 'Razorpay webhook secret is not configured');
   }
   if (!rawBody || !signature) {
+    console.warn('[LAAVIYA][Webhook] Missing payload or signature header', {
+      hasRawBody: Boolean(rawBody),
+      hasSignature: Boolean(signature),
+    });
     throw new ApiError(400, 'Missing webhook payload or signature');
   }
 
@@ -383,10 +388,15 @@ export const handleRazorpayWebhook = async ({ rawBody, signature }) => {
     .digest('hex');
 
   if (!timingSafeCompare(expectedSignature, signature)) {
+    console.warn('[LAAVIYA][Webhook] Signature mismatch', {
+      rawBodyBytes: Buffer.isBuffer(rawBody) ? rawBody.length : String(rawBody).length,
+      signatureLength: String(signature).length,
+    });
     throw new ApiError(400, 'Invalid Razorpay webhook signature');
   }
 
   const event = JSON.parse(rawBody.toString('utf8'));
+  console.info('[LAAVIYA][Webhook] Verified event received:', event?.event || 'unknown');
   const paymentEntity = event?.payload?.payment?.entity;
   const orderEntity = event?.payload?.order?.entity;
   const razorpayOrderId = paymentEntity?.order_id || orderEntity?.id;

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
+import env from '../config/env.js';
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import app from '../app.js';
@@ -480,5 +482,98 @@ describe('LAAVIYA Backend Architecture & API Integration Suite', () => {
       expiresAt: new Date(now.getTime() + 86400000),
     });
     assert.equal(coupon.code, 'WELCOME15');
+  });
+
+  it('verifies Razorpay webhook HMAC-SHA256 signatures, rejects invalid ones, and handles duplicate events idempotently', async () => {
+    const payload = JSON.stringify({
+      event: 'payment.captured',
+      payload: {
+        payment: {
+          entity: {
+            id: 'pay_rzp_456',
+            order_id: 'order_rzp_123',
+            status: 'captured',
+          },
+        },
+      },
+    });
+
+    const invalidRes = await apiRequest('/v1/payments/razorpay/webhook', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-razorpay-signature': '0'.repeat(64),
+      },
+      body: payload,
+    });
+    assert.equal(invalidRes.status, 400);
+
+    const validSig = crypto
+      .createHmac('sha256', env.razorpay.webhookSecret)
+      .update(Buffer.from(payload, 'utf8'))
+      .digest('hex');
+
+    const validRes = await apiRequest('/v1/payments/razorpay/webhook', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-razorpay-signature': validSig,
+      },
+      body: payload,
+    });
+    assert.equal(validRes.status, 200);
+    assert.equal(validRes.data.success, true);
+
+    // Modified payload with original signature must be rejected (400)
+    const modifiedPayload = payload.replace('pay_rzp_456', 'pay_rzp_tampered');
+    const modifiedRes = await apiRequest('/v1/payments/razorpay/webhook', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-razorpay-signature': validSig,
+      },
+      body: modifiedPayload,
+    });
+    assert.equal(modifiedRes.status, 400);
+
+    // Duplicate webhook event must also succeed idempotently
+    const dupRes = await apiRequest('/v1/payments/razorpay/webhook', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-razorpay-signature': validSig,
+      },
+      body: payload,
+    });
+    assert.equal(dupRes.status, 200);
+    assert.equal(dupRes.data.success, true);
+
+    // payment.failed event with valid signature must succeed (200)
+    const failedPayload = JSON.stringify({
+      event: 'payment.failed',
+      payload: {
+        payment: {
+          entity: {
+            id: 'pay_rzp_fail_1',
+            order_id: 'order_rzp_123',
+            error_description: 'Insufficient funds',
+          },
+        },
+      },
+    });
+    const failedSig = crypto
+      .createHmac('sha256', env.razorpay.webhookSecret)
+      .update(Buffer.from(failedPayload, 'utf8'))
+      .digest('hex');
+    const failedRes = await apiRequest('/v1/payments/razorpay/webhook', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-razorpay-signature': failedSig,
+      },
+      body: failedPayload,
+    });
+    assert.equal(failedRes.status, 200);
+    assert.equal(failedRes.data.success, true);
   });
 });
