@@ -25,6 +25,26 @@ const generateOrderNumber = () => {
   return `LAA-${datePart}-${randPart}`;
 };
 
+const assertIdempotencyOwner = (existingOrder, { user = null, customerEmail = '' }) => {
+  const sameCustomer =
+    existingOrder.customer && user
+      ? String(existingOrder.customer) === String(user._id)
+      : false;
+  const sameGuestEmail =
+    !existingOrder.customer &&
+    customerEmail &&
+    existingOrder.customerSnapshot?.email === customerEmail;
+
+  if (!sameCustomer && !sameGuestEmail) {
+    throw new ApiError(403, 'Not authorized to access this checkout session');
+  }
+};
+
+const isDeadCheckoutOrder = (order) =>
+  order.reservationStatus === 'expired' ||
+  order.reservationStatus === 'released' ||
+  order.orderStatus === 'cancelled';
+
 /**
  * Validates products, variants, available stock, prices, address, and coupon on the backend,
  * creates a pending Order with product snapshots, and reserves stock safely without permanent deduction.
@@ -43,24 +63,15 @@ export const prepareCheckoutOrder = async ({ user = null, body = {} }) => {
   const customerPhone = String(body.phone || user?.phone || '').trim();
 
   if (idempotencyKey) {
-    const existingOrder = await Order.findOne({
-      idempotencyKey,
-      reservationStatus: { $ne: 'expired' },
-      orderStatus: { $ne: 'cancelled' },
-    }).lean();
+    const existingOrder = await Order.findOne({ idempotencyKey }).lean();
 
     if (existingOrder) {
-      const sameCustomer =
-        existingOrder.customer && user
-          ? String(existingOrder.customer) === String(user._id)
-          : false;
-      const sameGuestEmail =
-        !existingOrder.customer &&
-        customerEmail &&
-        existingOrder.customerSnapshot?.email === customerEmail;
-
-      if (!sameCustomer && !sameGuestEmail) {
-        throw new ApiError(403, 'Not authorized to access this checkout session');
+      assertIdempotencyOwner(existingOrder, { user, customerEmail });
+      if (isDeadCheckoutOrder(existingOrder)) {
+        throw new ApiError(
+          409,
+          'This checkout session has expired or was cancelled. Please prepare a new order.'
+        );
       }
       return { order: existingOrder, isDuplicate: true };
     }
@@ -227,17 +238,14 @@ export const prepareCheckoutOrder = async ({ user = null, body = {} }) => {
     if (err.code === 11000 && idempotencyKey) {
       const existing = await Order.findOne({ idempotencyKey }).lean();
       if (existing) {
-        const sameCustomer =
-          existing.customer && user
-            ? String(existing.customer) === String(user._id)
-            : false;
-        const sameGuestEmail =
-          !existing.customer &&
-          customerEmail &&
-          existing.customerSnapshot?.email === customerEmail;
-        if (sameCustomer || sameGuestEmail) {
-          return { order: existing, isDuplicate: true };
+        assertIdempotencyOwner(existing, { user, customerEmail });
+        if (isDeadCheckoutOrder(existing)) {
+          throw new ApiError(
+            409,
+            'This checkout session has expired or was cancelled. Please prepare a new order.'
+          );
         }
+        return { order: existing, isDuplicate: true };
       }
     }
     throw err;
@@ -293,6 +301,8 @@ export const abandonPendingCheckoutOrder = async ({
   user = null,
   email = null,
 }) => {
+  await releaseExpiredReservations();
+
   const order = await Order.findById(orderId);
   if (!order) {
     throw new ApiError(404, 'Pending order not found');
@@ -313,14 +323,32 @@ export const abandonPendingCheckoutOrder = async ({
     throw new ApiError(400, 'Paid orders cannot be abandoned');
   }
 
-  await releaseOrderReservations(order._id, 'released');
+  if (order.reservationStatus === 'expired') {
+    await releaseOrderReservations(order._id, 'expired');
+    if (order.orderStatus !== 'cancelled') {
+      order.orderStatus = 'cancelled';
+      await order.save();
+    }
+    return order.toObject();
+  }
+
+  if (order.reservationStatus === 'released' && order.orderStatus === 'cancelled') {
+    return order.toObject();
+  }
+
+  const pastExpiry =
+    order.reservationExpiresAt &&
+    new Date(order.reservationExpiresAt).getTime() <= Date.now();
+  const nextStatus = pastExpiry ? 'expired' : 'released';
+
+  await releaseOrderReservations(order._id, nextStatus);
   if (order.reservationStatus === 'active' && order.discount?.code) {
     await Coupon.updateOne(
       { code: order.discount.code, usedCount: { $gt: 0 } },
       { $inc: { usedCount: -1 } }
     ).catch(() => null);
   }
-  order.reservationStatus = 'released';
+  order.reservationStatus = nextStatus;
   order.orderStatus = 'cancelled';
   await order.save();
 

@@ -61,7 +61,12 @@ app.use(
   express.json({
     limit: '2mb',
     verify: (req, _res, buf) => {
-      req.rawBody = buf;
+      if (
+        req.originalUrl &&
+        req.originalUrl.includes('/payments/razorpay/webhook')
+      ) {
+        req.rawBody = Buffer.from(buf);
+      }
     },
   })
 );

@@ -10,7 +10,7 @@ let razorpayInstance = null;
 export const getRazorpayClient = () => {
   if (!env.razorpay.keyId || !env.razorpay.keySecret) {
     throw new ApiError(
-      500,
+      503,
       'Razorpay API keys are not configured on the server'
     );
   }

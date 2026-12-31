@@ -324,6 +324,9 @@ const CheckoutPage = () => {
           : `Order ${order.orderNumber} prepared & stock reserved`
       );
     } catch (err) {
+      if (/expired or was cancelled/i.test(err.message || '')) {
+        idempotencyKeyRef.current = createIdempotencyKey();
+      }
       setSubmitError(err.message);
     } finally {
       setSubmitting(false);
@@ -344,7 +347,6 @@ const CheckoutPage = () => {
       );
       idempotencyKeyRef.current = createIdempotencyKey();
       setPreparedOrder(null);
-      navigate('/cart');
       toast.success('Reservation released and items restored to cart');
       navigate('/cart');
     } catch (err) {

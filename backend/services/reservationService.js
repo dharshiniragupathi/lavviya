@@ -31,7 +31,7 @@ export const releaseExpiredReservations = async () => {
 
   const ordersToExpire = await Order.find({
     _id: { $in: orderIds },
-    paymentStatus: 'pending',
+    paymentStatus: { $in: ['pending', 'failed'] },
     reservationStatus: 'active',
   })
     .select('_id discount.code')
@@ -41,7 +41,7 @@ export const releaseExpiredReservations = async () => {
     await Order.updateMany(
       {
         _id: { $in: ordersToExpire.map((o) => o._id) },
-        paymentStatus: 'pending',
+        paymentStatus: { $in: ['pending', 'failed'] },
         reservationStatus: 'active',
       },
       {
